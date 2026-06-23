@@ -31,9 +31,16 @@ class TrackedTqdm:
     def __init__(self, tracker: DownloadTracker, model_id: str) -> None:
         self._tracker = tracker
         self._model_id = model_id
+        self._lock = threading.Lock()
 
     def __call__(self, *args: Any, **kwargs: Any) -> _TqdmProgressBar:
         return _TqdmProgressBar(self._tracker, self._model_id, *args, **kwargs)
+
+    def get_lock(self) -> threading.Lock:
+        return self._lock
+
+    def set_lock(self, lock: threading.Lock) -> None:
+        self._lock = lock
 
 
 class _TqdmProgressBar:
