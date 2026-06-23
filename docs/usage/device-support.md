@@ -20,14 +20,18 @@ Each engine uses its own device configuration mechanism. There is no unified dev
 
 (*1) ROCm support for ONNX Runtime engines requires `onnxruntime-rocm` package (MIGraphX ExecutionProvider). ONNX Runtime does not have a Vulkan ExecutionProvider.
 
-## C++ Engines (Planned)
+## C++ Engines
 
-| Engine | Task | Runtime | CUDA | ROCm/HIP | Vulkan | CPU | Notes |
-|--------|------|---------|------|----------|--------|-----|-------|
-| **whisper.cpp** | STT | GGML | Yes | Yes | Yes | Yes | Backend selected at build time |
-| **kokoro.cpp** | TTS | GGML | Yes | Limited | Yes | Yes | GGML-based, same family as whisper.cpp |
+| Engine | Task | Runtime | CUDA | ROCm/HIP | Vulkan | CPU | Binding | Configuration |
+|--------|------|---------|------|----------|--------|-----|---------|---------------|
+| **whisper.cpp** | STT | GGML | Yes | Yes | Yes | Yes | pywhispercpp | `WHISPER_CPP__*` |
+| **kokoro.cpp** | TTS | GGML | Yes | Limited | Yes | Yes | subprocess | `KOKORO_CPP__*` |
 
 C++ engines expand the GPU backend coverage to include Vulkan and native ROCm/HIP, which are not available through the Python engines.
+
+C++ engines are **optional** and registered only when their runtime is available:
+- **whisper.cpp**: requires `pywhispercpp` Python package (`pip install pywhispercpp`)
+- **kokoro.cpp**: requires `kokoro-cpp` binary in PATH
 
 ## Configuration Reference
 
@@ -65,6 +69,40 @@ UNSTABLE_ORT_OPTS__PROVIDER_OPTS='{"CUDAExecutionProvider": {"cudnn_conv_algo_se
 The default configuration excludes `TensorrtExecutionProvider` and prioritizes `CUDAExecutionProvider`.
 
 If ROCm providers (`ROCMExecutionProvider`, `MIGraphXExecutionProvider`) are listed in `provider_priority` but not actually available at startup, speaches logs a warning and automatically adds them to `exclude_providers`.
+
+### whisper.cpp
+
+Requires `pywhispercpp` Python package. If not installed, the whisper_cpp executor is not registered.
+
+```bash
+# GPU backend: "auto", "cuda", "vulkan", "rocm", or "cpu"
+WHISPER_CPP__GPU_BACKEND=auto
+
+# GPU device index (for multi-GPU systems)
+WHISPER_CPP__DEVICE_ID=0
+
+# CPU thread count
+WHISPER_CPP__N_THREADS=4
+```
+
+Models are identified by HuggingFace model card tags (`whisper.cpp` tag + `automatic-speech-recognition` task).
+
+### kokoro.cpp
+
+Requires `kokoro-cpp` binary in PATH. If not found, the kokoro_cpp executor is not registered.
+
+```bash
+# GPU backend: "auto", "cuda", "vulkan", or "cpu" (no ROCm)
+KOKORO_CPP__GPU_BACKEND=auto
+
+# GPU device index (for multi-GPU systems)
+KOKORO_CPP__DEVICE_ID=0
+
+# CPU thread count
+KOKORO_CPP__N_THREADS=4
+```
+
+Models are identified by HuggingFace model card tags (`kokoro.cpp` tag + `text-to-speech` task).
 
 ### PyTorch Engines (Wespeaker, Pyannote)
 

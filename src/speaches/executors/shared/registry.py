@@ -4,6 +4,12 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from speaches.executors.kokoro import KokoroModelManager, KokoroModelRegistry, kokoro_model_registry
+from speaches.executors.kokoro_cpp import (
+    KokoroCppModelManager,
+    KokoroCppModelRegistry,
+    is_kokoro_cpp_available,
+    kokoro_cpp_model_registry,
+)
 from speaches.executors.parakeet import (
     NemoConformerTdtModelRegistry,
     ParakeetModelManager,
@@ -23,6 +29,12 @@ from speaches.executors.wespeaker_speaker_embedding import (
     wespeaker_speaker_embedding_model_registry,
 )
 from speaches.executors.whisper import WhisperModelManager, WhisperModelRegistry, whisper_model_registry
+from speaches.executors.whisper_cpp import (
+    WhisperCppModelManager,
+    WhisperCppModelRegistry,
+    is_whisper_cpp_available,
+    whisper_cpp_model_registry,
+)
 
 if TYPE_CHECKING:
     from speaches.config import Config
@@ -46,7 +58,7 @@ class ExecutorRegistry:
 
     @staticmethod
     def _build_stt_executors(config: Config) -> list[Executor[Any, Any]]:
-        return [
+        executors: list[Executor[Any, Any]] = [
             Executor[WhisperModelManager, WhisperModelRegistry](
                 name="whisper",
                 model_manager=WhisperModelManager(config.stt_model_ttl, config.whisper),
@@ -60,10 +72,23 @@ class ExecutorRegistry:
                 task="automatic-speech-recognition",
             ),
         ]
+        if is_whisper_cpp_available():
+            logger.info("whisper.cpp (pywhispercpp) is available, registering whisper_cpp executor")
+            executors.append(
+                Executor[WhisperCppModelManager, WhisperCppModelRegistry](
+                    name="whisper_cpp",
+                    model_manager=WhisperCppModelManager(config.stt_model_ttl, config.whisper_cpp),
+                    model_registry=whisper_cpp_model_registry,
+                    task="automatic-speech-recognition",
+                ),
+            )
+        else:
+            logger.debug("whisper.cpp (pywhispercpp) is not available, skipping whisper_cpp executor")
+        return executors
 
     @staticmethod
     def _build_tts_executors(config: Config) -> list[Executor[Any, Any]]:
-        return [
+        executors: list[Executor[Any, Any]] = [
             Executor[PiperModelManager, PiperModelRegistry](
                 name="piper",
                 model_manager=PiperModelManager(config.tts_model_ttl, config.unstable_ort_opts),
@@ -77,6 +102,19 @@ class ExecutorRegistry:
                 task="text-to-speech",
             ),
         ]
+        if is_kokoro_cpp_available():
+            logger.info("kokoro.cpp binary is available, registering kokoro_cpp executor")
+            executors.append(
+                Executor[KokoroCppModelManager, KokoroCppModelRegistry](
+                    name="kokoro_cpp",
+                    model_manager=KokoroCppModelManager(config.tts_model_ttl, config.kokoro_cpp),
+                    model_registry=kokoro_cpp_model_registry,
+                    task="text-to-speech",
+                ),
+            )
+        else:
+            logger.debug("kokoro.cpp binary is not available, skipping kokoro_cpp executor")
+        return executors
 
     @staticmethod
     def _build_vad_executor(config: Config) -> Executor[SileroVADModelManager, SileroVADModelRegistry]:

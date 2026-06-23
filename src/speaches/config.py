@@ -61,6 +61,21 @@ class WhisperConfig(BaseModel):
     num_workers: int = 1
 
 
+type CppGpuBackend = Literal["auto", "cuda", "vulkan", "rocm", "cpu"]
+
+
+class WhisperCppConfig(BaseModel):
+    gpu_backend: CppGpuBackend = "auto"
+    device_id: int = 0
+    n_threads: int = 4
+
+
+class KokoroCppConfig(BaseModel):
+    gpu_backend: Literal["auto", "cuda", "vulkan", "cpu"] = "auto"
+    device_id: int = 0
+    n_threads: int = 4
+
+
 class OrtOptions(BaseModel):
     exclude_providers: list[str] = ["TensorrtExecutionProvider"]
     """
@@ -138,6 +153,8 @@ class Config(BaseSettings):
     """
 
     whisper: WhisperConfig = WhisperConfig()
+    whisper_cpp: WhisperCppConfig = WhisperCppConfig()
+    kokoro_cpp: KokoroCppConfig = KokoroCppConfig()
 
     # TODO: remove the underscore prefix from the field name
     _unstable_vad_filter: bool = True
