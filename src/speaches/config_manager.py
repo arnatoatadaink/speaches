@@ -69,6 +69,7 @@ class ConfigManager:
         with self._lock:
             self._overrides = overrides
             self._effective = overrides.merge_into(self._base_config)
+            self._executor_registry.rebuild_tts(self._effective)
             self._completion_client = self._build_completion_client()
             old_forwarder = self._api_tts_forwarder
             self._api_tts_forwarder = self._build_api_tts_forwarder()

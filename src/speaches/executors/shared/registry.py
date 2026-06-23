@@ -1,116 +1,168 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import logging
+from typing import TYPE_CHECKING, Any
 
-from speaches.executors.kokoro import KokoroModelRegistry
-from speaches.executors.parakeet import NemoConformerTdtModelRegistry
-from speaches.executors.piper import PiperModelRegistry
+from speaches.executors.kokoro import KokoroModelManager, KokoroModelRegistry, kokoro_model_registry
+from speaches.executors.parakeet import (
+    NemoConformerTdtModelRegistry,
+    ParakeetModelManager,
+    parakeet_model_registry,
+)
+from speaches.executors.piper import PiperModelManager, PiperModelRegistry, piper_model_registry
 from speaches.executors.pyannote_diarization import (
     PyannoteDiarizationModelManager,
     PyannoteDiarizationModelRegistry,
     pyannote_diarization_model_registry,
 )
-from speaches.executors.silero_vad_v5 import SileroVADModelRegistry
-from speaches.executors.wespeaker_speaker_embedding import WespeakerSpeakerEmbeddingModelRegistry
-from speaches.executors.whisper import WhisperModelRegistry
+from speaches.executors.shared.executor import Executor
+from speaches.executors.silero_vad_v5 import SileroVADModelManager, SileroVADModelRegistry, silero_vad_model_registry
+from speaches.executors.wespeaker_speaker_embedding import (
+    WespeakerSpeakerEmbeddingModelManager,
+    WespeakerSpeakerEmbeddingModelRegistry,
+    wespeaker_speaker_embedding_model_registry,
+)
+from speaches.executors.whisper import WhisperModelManager, WhisperModelRegistry, whisper_model_registry
 
 if TYPE_CHECKING:
     from speaches.config import Config
 
-from speaches.executors.kokoro import KokoroModelManager, kokoro_model_registry
-from speaches.executors.parakeet import ParakeetModelManager, parakeet_model_registry
-from speaches.executors.piper import PiperModelManager, piper_model_registry
-from speaches.executors.shared.executor import Executor
-from speaches.executors.silero_vad_v5 import SileroVADModelManager, silero_vad_model_registry
-from speaches.executors.wespeaker_speaker_embedding import (
-    WespeakerSpeakerEmbeddingModelManager,
-    wespeaker_speaker_embedding_model_registry,
-)
-from speaches.executors.whisper import WhisperModelManager, whisper_model_registry
+logger = logging.getLogger(__name__)
+
+TRANSLATION_CAPABLE_ENGINES: frozenset[str] = frozenset({"whisper", "whisper_cpp"})
 
 
 class ExecutorRegistry:
     def __init__(self, config: Config) -> None:
-        self._whisper_executor = Executor[WhisperModelManager, WhisperModelRegistry](
-            name="whisper",
-            model_manager=WhisperModelManager(config.stt_model_ttl, config.whisper),
-            model_registry=whisper_model_registry,
-            task="automatic-speech-recognition",
-        )
-        self._parakeet_executor = Executor[ParakeetModelManager, NemoConformerTdtModelRegistry](
-            name="parakeet",
-            model_manager=ParakeetModelManager(config.stt_model_ttl, config.unstable_ort_opts),
-            model_registry=parakeet_model_registry,
-            task="automatic-speech-recognition",
-        )
-        self._piper_executor = Executor[PiperModelManager, PiperModelRegistry](
-            name="piper",
-            model_manager=PiperModelManager(config.tts_model_ttl, config.unstable_ort_opts),
-            model_registry=piper_model_registry,
-            task="text-to-speech",
-        )
-        self._kokoro_executor = Executor[KokoroModelManager, KokoroModelRegistry](
-            name="kokoro",
-            model_manager=KokoroModelManager(config.tts_model_ttl, config.unstable_ort_opts),
-            model_registry=kokoro_model_registry,
-            task="text-to-speech",
-        )
-        self._wespeaker_speaker_embedding_executor = Executor[
+        self._stt_executors: list[Executor[Any, Any]] = self._build_stt_executors(config)
+        self._tts_executors: list[Executor[Any, Any]] = self._build_tts_executors(config)
+        self._vad_executor: Executor[SileroVADModelManager, SileroVADModelRegistry] = self._build_vad_executor(config)
+        self._wespeaker_speaker_embedding_executor: Executor[
             WespeakerSpeakerEmbeddingModelManager, WespeakerSpeakerEmbeddingModelRegistry
-        ](
-            name="wespeaker-speaker-embedding",
-            model_manager=WespeakerSpeakerEmbeddingModelManager(0),  # HACK: hardcoded ttl
-            model_registry=wespeaker_speaker_embedding_model_registry,
-            task="speaker-embedding",
-        )
-        self._pyannote_diarization_executor = Executor[
+        ] = self._build_wespeaker_speaker_embedding_executor()
+        self._pyannote_diarization_executor: Executor[
             PyannoteDiarizationModelManager, PyannoteDiarizationModelRegistry
-        ](
-            name="pyannote-diarization",
-            model_manager=PyannoteDiarizationModelManager(-1),  # HACK: hardcoded ttl
-            model_registry=pyannote_diarization_model_registry,
-            task="speaker-diarization",
-        )
-        self._vad_executor = Executor[SileroVADModelManager, SileroVADModelRegistry](
+        ] = self._build_pyannote_diarization_executor()
+
+    @staticmethod
+    def _build_stt_executors(config: Config) -> list[Executor[Any, Any]]:
+        return [
+            Executor[WhisperModelManager, WhisperModelRegistry](
+                name="whisper",
+                model_manager=WhisperModelManager(config.stt_model_ttl, config.whisper),
+                model_registry=whisper_model_registry,
+                task="automatic-speech-recognition",
+            ),
+            Executor[ParakeetModelManager, NemoConformerTdtModelRegistry](
+                name="parakeet",
+                model_manager=ParakeetModelManager(config.stt_model_ttl, config.unstable_ort_opts),
+                model_registry=parakeet_model_registry,
+                task="automatic-speech-recognition",
+            ),
+        ]
+
+    @staticmethod
+    def _build_tts_executors(config: Config) -> list[Executor[Any, Any]]:
+        return [
+            Executor[PiperModelManager, PiperModelRegistry](
+                name="piper",
+                model_manager=PiperModelManager(config.tts_model_ttl, config.unstable_ort_opts),
+                model_registry=piper_model_registry,
+                task="text-to-speech",
+            ),
+            Executor[KokoroModelManager, KokoroModelRegistry](
+                name="kokoro",
+                model_manager=KokoroModelManager(config.tts_model_ttl, config.unstable_ort_opts),
+                model_registry=kokoro_model_registry,
+                task="text-to-speech",
+            ),
+        ]
+
+    @staticmethod
+    def _build_vad_executor(config: Config) -> Executor[SileroVADModelManager, SileroVADModelRegistry]:
+        return Executor[SileroVADModelManager, SileroVADModelRegistry](
             name="vad",
             model_manager=SileroVADModelManager(config.vad_model_ttl, config.unstable_ort_opts),
             model_registry=silero_vad_model_registry,
             task="voice-activity-detection",
         )
 
-    @property
-    def transcription(self):  # noqa: ANN201
-        return (self._whisper_executor, self._parakeet_executor)
+    @staticmethod
+    def _build_wespeaker_speaker_embedding_executor() -> Executor[
+        WespeakerSpeakerEmbeddingModelManager, WespeakerSpeakerEmbeddingModelRegistry
+    ]:
+        return Executor[WespeakerSpeakerEmbeddingModelManager, WespeakerSpeakerEmbeddingModelRegistry](
+            name="wespeaker-speaker-embedding",
+            model_manager=WespeakerSpeakerEmbeddingModelManager(0),  # HACK: hardcoded ttl
+            model_registry=wespeaker_speaker_embedding_model_registry,
+            task="speaker-embedding",
+        )
+
+    @staticmethod
+    def _build_pyannote_diarization_executor() -> Executor[
+        PyannoteDiarizationModelManager, PyannoteDiarizationModelRegistry
+    ]:
+        return Executor[PyannoteDiarizationModelManager, PyannoteDiarizationModelRegistry](
+            name="pyannote-diarization",
+            model_manager=PyannoteDiarizationModelManager(-1),  # HACK: hardcoded ttl
+            model_registry=pyannote_diarization_model_registry,
+            task="speaker-diarization",
+        )
+
+    def rebuild_stt(self, config: Config) -> None:
+        old = self._stt_executors
+        self._stt_executors = self._build_stt_executors(config)
+        self._graceful_shutdown(old)
+
+    def rebuild_tts(self, config: Config) -> None:
+        old = self._tts_executors
+        self._tts_executors = self._build_tts_executors(config)
+        self._graceful_shutdown(old)
+
+    @staticmethod
+    def _graceful_shutdown(old_executors: list[Executor[Any, Any]]) -> None:
+        for executor in old_executors:
+            for sdm in list(executor.model_manager.loaded_models.values()):
+                if sdm.model is None:
+                    continue
+                with sdm.rlock:
+                    if sdm.ref_count == 0 and sdm.model is not None:
+                        try:
+                            sdm.unload()
+                        except ValueError:
+                            logger.debug(f"Skipped unloading {sdm.model_id} during graceful shutdown")
 
     @property
-    def translation(self):  # noqa: ANN201
-        return (self._whisper_executor,)
+    def transcription(self) -> tuple[Executor[Any, Any], ...]:
+        return tuple(self._stt_executors)
 
     @property
-    def text_to_speech(self):  # noqa: ANN201
-        return (self._piper_executor, self._kokoro_executor)
+    def translation(self) -> tuple[Executor[Any, Any], ...]:
+        return tuple(e for e in self._stt_executors if e.name in TRANSLATION_CAPABLE_ENGINES)
 
     @property
-    def speaker_embedding(self):  # noqa: ANN201
+    def text_to_speech(self) -> tuple[Executor[Any, Any], ...]:
+        return tuple(self._tts_executors)
+
+    @property
+    def speaker_embedding(self) -> tuple[Executor[Any, Any], ...]:
         return (self._wespeaker_speaker_embedding_executor,)
 
     @property
-    def diarization(self):  # noqa: ANN201
+    def diarization(self) -> tuple[Executor[Any, Any], ...]:
         return (self._pyannote_diarization_executor,)
 
     @property
-    def vad(self):  # noqa: ANN201
+    def vad(self) -> Executor[SileroVADModelManager, SileroVADModelRegistry]:
         return self._vad_executor
 
-    def all_executors(self):  # noqa: ANN201
+    def all_executors(self) -> tuple[Executor[Any, Any], ...]:
         return (
-            self._whisper_executor,
-            self._parakeet_executor,
-            self._piper_executor,
-            self._kokoro_executor,
+            *self._stt_executors,
+            *self._tts_executors,
+            self._vad_executor,
             self._wespeaker_speaker_embedding_executor,
             self._pyannote_diarization_executor,
-            self._vad_executor,
         )
 
     def download_model_by_id(self, model_id: str) -> bool:
