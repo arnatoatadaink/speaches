@@ -23,7 +23,7 @@ from openai.types.chat.chat_completion_content_part_input_audio_param import Inp
 from pydantic import BaseModel
 
 from speaches.audio import convert_audio_format
-from speaches.config import Config
+from speaches.config import Config, resolve_lang_api_config
 from speaches.ui.utils import openai_client_from_gradio_req
 
 # Resources:
@@ -248,9 +248,10 @@ def create_audio_chat_tab(config: Config, api_key_input: gr.Textbox) -> None:
 
     async def update_chat_model_dropdown() -> gr.Dropdown:
         # NOTE: not using `openai_client_from_gradio_req` because we aren't intrested in making API calls to `speaches` but rather to whatever the user specified as LLM api
+        lang_api = resolve_lang_api_config(config)
         openai_client = AsyncOpenAI(
-            base_url=config.chat_completion_base_url,
-            api_key=config.chat_completion_api_key.get_secret_value(),
+            base_url=lang_api.base_url,
+            api_key=lang_api.api_key.get_secret_value(),
             max_retries=0,
         )
         models = (await openai_client.models.list()).data

@@ -1,7 +1,10 @@
+import logging
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+logger = logging.getLogger(__name__)
 
 type Device = Literal["cpu", "cuda", "auto"]
 
@@ -184,3 +187,29 @@ class Config(BaseSettings):
     Application will exit if any model fails to download or is not found in the registry.
     Example: ["Systran/faster-whisper-tiny", "rhasspy/piper-voices"]
     """
+
+
+def resolve_lang_api_config(config: Config) -> ApiBackendConfig:
+    lang_api = config.lang_backend.api
+    lang_explicitly_set = bool(config.lang_backend.model_fields_set - {"backend"})
+    chat_completion_customized = (
+        config.chat_completion_base_url != Config.model_fields["chat_completion_base_url"].default
+    )
+
+    if lang_explicitly_set:
+        if chat_completion_customized:
+            logger.warning(
+                "Both chat_completion_base_url and LANG_BACKEND__API__BASE_URL are set. "
+                "Using LANG_BACKEND__API__BASE_URL. "
+                "chat_completion_base_url is deprecated, please remove it."
+            )
+        return lang_api
+
+    if chat_completion_customized:
+        logger.warning("chat_completion_base_url is deprecated. Use LANG_BACKEND__API__BASE_URL instead.")
+        return ApiBackendConfig(
+            base_url=config.chat_completion_base_url,
+            api_key=config.chat_completion_api_key,
+        )
+
+    return lang_api

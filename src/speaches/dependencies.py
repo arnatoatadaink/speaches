@@ -22,7 +22,7 @@ from openai.resources.audio import AsyncSpeech, AsyncTranscriptions
 from openai.resources.chat.completions import AsyncCompletions
 
 from speaches.audio import Audio
-from speaches.config import Config
+from speaches.config import Config, resolve_lang_api_config
 from speaches.executors.shared.registry import ExecutorRegistry
 
 logger = logging.getLogger(__name__)
@@ -126,9 +126,10 @@ AudioFileDependency = Annotated[Audio, Depends(audio_file_dependency)]
 @lru_cache
 def get_completion_client() -> AsyncCompletions:
     config = get_config()
+    lang_api = resolve_lang_api_config(config)
     oai_client = AsyncOpenAI(
-        base_url=config.chat_completion_base_url,
-        api_key=config.chat_completion_api_key.get_secret_value(),
+        base_url=lang_api.base_url,
+        api_key=lang_api.api_key.get_secret_value(),
         max_retries=0,
     )
     return oai_client.chat.completions
