@@ -50,6 +50,7 @@ nav:
       - Realtime API: usage/realtime-api.md
       - VAD: usage/vad.md
       - Open WebUI Integration: usage/open-webui-integration.md
+      - Device Support: usage/device-support.md
   - Configuration: configuration.md
   - API: api.md
 markdown_extensions:

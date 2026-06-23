@@ -16,6 +16,30 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+ROCM_PROVIDERS: frozenset[str] = frozenset({"ROCMExecutionProvider", "MIGraphXExecutionProvider"})
+
+
+def check_rocm_ort_providers(ort_opts: OrtOptions) -> OrtOptions:
+    requested_rocm = ROCM_PROVIDERS & set(ort_opts.provider_priority)
+    if not requested_rocm:
+        return ort_opts
+
+    from onnxruntime import get_available_providers  # pyright: ignore[reportAttributeAccessIssue]
+
+    available: set[str] = set(get_available_providers())
+    already_excluded: set[str] = set(ort_opts.exclude_providers)
+    to_exclude = requested_rocm - available - already_excluded
+    if not to_exclude:
+        return ort_opts
+
+    logger.warning(
+        f"ROCm ONNX Runtime providers requested but not available: {sorted(to_exclude)}. "
+        "Install onnxruntime-rocm for AMD GPU acceleration. "
+        "Adding to exclude_providers automatically."
+    )
+    return ort_opts.model_copy(update={"exclude_providers": [*ort_opts.exclude_providers, *sorted(to_exclude)]})
+
+
 def get_ort_providers_with_options(ort_opts: OrtOptions) -> list[tuple[str, dict]]:
     from onnxruntime import get_available_providers  # pyright: ignore[reportAttributeAccessIssue]
 

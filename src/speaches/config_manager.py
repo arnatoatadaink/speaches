@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 from speaches.api_tts_forwarder import ApiTtsForwarder
 from speaches.config import Config, ConfigOverrides, resolve_lang_api_config
+from speaches.executors.shared.base_model_manager import check_rocm_ort_providers
 from speaches.executors.shared.registry import ExecutorRegistry
 
 if TYPE_CHECKING:
@@ -32,14 +33,21 @@ def _default_overrides_path() -> Path:
 
 class ConfigManager:
     def __init__(self, base_config: Config, *, overrides_path: Path | None = None) -> None:
-        self._base_config = base_config
+        self._base_config = self._apply_ort_environment_checks(base_config)
         self._overrides_path = overrides_path or _default_overrides_path()
         self._overrides = self._load_overrides()
-        self._effective: Config = self._overrides.merge_into(base_config)
+        self._effective: Config = self._overrides.merge_into(self._base_config)
         self._executor_registry = ExecutorRegistry(self._effective)
         self._lock = threading.Lock()
         self._completion_client: AsyncCompletions | None = None
         self._api_tts_forwarder: ApiTtsForwarder | None = None
+
+    @staticmethod
+    def _apply_ort_environment_checks(config: Config) -> Config:
+        updated_ort_opts = check_rocm_ort_providers(config.unstable_ort_opts)
+        if updated_ort_opts is not config.unstable_ort_opts:
+            return config.model_copy(update={"unstable_ort_opts": updated_ort_opts})
+        return config
 
     @property
     def overrides(self) -> ConfigOverrides:
