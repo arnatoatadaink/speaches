@@ -1,6 +1,6 @@
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, SecretStr
+from pydantic import BaseModel, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 type Device = Literal["cpu", "cuda", "auto"]
@@ -9,6 +9,43 @@ type Device = Literal["cpu", "cuda", "auto"]
 type Quantization = Literal[
     "int8", "int8_float16", "int8_bfloat16", "int8_float32", "int16", "float16", "bfloat16", "float32", "default"
 ]
+
+
+class ApiBackendConfig(BaseModel):
+    provider: str = "openai"
+    base_url: str = ""
+    api_key: SecretStr = SecretStr("")
+    model_id: str = ""
+
+
+class SttBackendConfig(BaseModel):
+    backend: Literal["local"] = "local"
+
+    @model_validator(mode="before")
+    @classmethod
+    def validate_backend_local_only(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            backend = data.get("backend", "local")
+            if backend != "local":
+                raise ValueError(
+                    f"STT backend must be 'local', got '{backend}'. "
+                    "STT API forwarding is not supported because it would break the existing SSE streaming protocol "
+                    "(stream=True). Use local inference engines (Whisper, Parakeet) instead."
+                )
+        return data
+
+
+class TtsBackendConfig(BaseModel):
+    backend: Literal["local", "api"] = "local"
+    api: ApiBackendConfig = ApiBackendConfig()
+
+
+class LangBackendConfig(BaseModel):
+    backend: Literal["api"] = "api"
+    api: ApiBackendConfig = ApiBackendConfig(
+        base_url="http://localhost:11434/v1",
+        api_key=SecretStr("cant-be-empty"),
+    )
 
 
 class WhisperConfig(BaseModel):
@@ -122,6 +159,10 @@ class Config(BaseSettings):
     chat_completion_api_key: SecretStr = SecretStr("cant-be-empty")
 
     unstable_ort_opts: OrtOptions = OrtOptions()
+
+    stt_backend: SttBackendConfig = SttBackendConfig()
+    tts_backend: TtsBackendConfig = TtsBackendConfig()
+    lang_backend: LangBackendConfig = LangBackendConfig()
 
     otel_exporter_otlp_endpoint: str | None = None
     """
