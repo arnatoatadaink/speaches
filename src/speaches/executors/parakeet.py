@@ -1,7 +1,7 @@
 from collections.abc import Generator
 import logging
 from pathlib import Path
-from typing import TypedDict
+from typing import Any, TypedDict
 
 import huggingface_hub
 import onnx_asr
@@ -97,11 +97,14 @@ class NemoConformerTdtModelRegistry(ModelRegistry[Model, NemoConformerTdtModelFi
             config=config_file_path,
         )
 
-    def download_model_files(self, model_id: str) -> None:
+    def download_model_files(self, model_id: str, *, tqdm_class: type[Any] | None = None) -> None:
         allow_patterns = list(NemoConformerTdt._get_model_files(quantization=None).values())  # noqa: SLF001
 
+        kwargs: dict[str, Any] = {}
+        if tqdm_class is not None:
+            kwargs["tqdm_class"] = tqdm_class
         _model_repo_path_str = huggingface_hub.snapshot_download(
-            repo_id=model_id, repo_type="model", allow_patterns=[*allow_patterns, "README.md"]
+            repo_id=model_id, repo_type="model", allow_patterns=[*allow_patterns, "README.md"], **kwargs
         )
 
 

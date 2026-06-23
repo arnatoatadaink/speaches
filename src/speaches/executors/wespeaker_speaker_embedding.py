@@ -62,8 +62,11 @@ class WespeakerSpeakerEmbeddingModelRegistry(ModelRegistry):
             raise FileNotFoundError(f"config.yaml not found in local cache for model '{model_id}'")
         return WespeakerModelFiles(config=config_file)
 
-    def download_model_files(self, model_id: str) -> None:
-        huggingface_hub.snapshot_download(repo_id=model_id, repo_type="model")
+    def download_model_files(self, model_id: str, *, tqdm_class: type[Any] | None = None) -> None:
+        kwargs: dict[str, Any] = {}
+        if tqdm_class is not None:
+            kwargs["tqdm_class"] = tqdm_class
+        huggingface_hub.snapshot_download(repo_id=model_id, repo_type="model", **kwargs)
 
 
 wespeaker_speaker_embedding_model_registry = WespeakerSpeakerEmbeddingModelRegistry(hf_model_filter=hf_model_filter)

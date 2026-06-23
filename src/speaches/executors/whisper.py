@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from faster_whisper import BatchedInferencePipeline, WhisperModel
 import faster_whisper.transcribe
@@ -108,7 +108,7 @@ class WhisperModelRegistry(ModelRegistry[Model, WhisperModelFiles]):
             preprocessor_config=preprocessor_config_file_path,
         )
 
-    def download_model_files(self, model_id: str) -> None:
+    def download_model_files(self, model_id: str, *, tqdm_class: type[Any] | None = None) -> None:
         # Taken from faster_whisper/utils.py
         allow_patterns = [
             "config.json",
@@ -117,8 +117,11 @@ class WhisperModelRegistry(ModelRegistry[Model, WhisperModelFiles]):
             "tokenizer.json",
             "vocabulary.*",
         ]
+        kwargs: dict[str, Any] = {}
+        if tqdm_class is not None:
+            kwargs["tqdm_class"] = tqdm_class
         _model_repo_path_str = huggingface_hub.snapshot_download(
-            repo_id=model_id, repo_type="model", allow_patterns=[*allow_patterns, "README.md"]
+            repo_id=model_id, repo_type="model", allow_patterns=[*allow_patterns, "README.md"], **kwargs
         )
 
 

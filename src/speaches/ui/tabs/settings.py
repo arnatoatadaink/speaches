@@ -86,6 +86,69 @@ def create_settings_tab(
         res.raise_for_status()
         gr.Info("LANG backend settings updated")
 
+    async def download_model(
+        model_id_to_download: str,
+        user_api_key: str,
+        request: gr.Request,
+        progress: gr.Progress = gr.Progress(),
+    ) -> str:
+        if not model_id_to_download.strip():
+            gr.Warning("Please enter a model ID")
+            return "No model ID provided"
+
+        model_id_to_download = model_id_to_download.strip()
+        http_client = http_client_from_gradio_req(request, config, user_api_key or None)
+
+        progress(0, desc=f"Starting download: {model_id_to_download}")
+
+        res = await http_client.post(
+            f"/v1/models/{model_id_to_download}",
+            timeout=600,
+        )
+
+        if res.status_code == 200:
+            return f"Model '{model_id_to_download}' downloaded successfully"
+        elif res.status_code == 201:
+            return f"Model '{model_id_to_download}' already exists"
+        else:
+            error_detail = res.text
+            return f"Download failed ({res.status_code}): {error_detail}"
+
+    async def poll_download_progress(user_api_key: str, request: gr.Request) -> str:
+        http_client = http_client_from_gradio_req(request, config, user_api_key or None)
+        try:
+            res = await http_client.get("/v1/downloads")
+            if res.status_code != 200:
+                return "Could not fetch download status"
+            downloads = res.json()
+            if not downloads:
+                return "No active downloads"
+
+            lines = []
+            for dl in downloads:
+                status = dl.get("status", "unknown")
+                mid = dl.get("model_id", "unknown")
+                files_done = dl.get("files_completed", 0)
+                files_total = dl.get("files_total", 0)
+
+                if status == "in_progress":
+                    if files_total > 0:
+                        lines.append(f"[downloading] {mid}: {files_done}/{files_total} files")
+                    else:
+                        lines.append(f"[downloading] {mid}: starting...")
+                elif status == "completed":
+                    lines.append(f"[completed] {mid}: {files_done} files downloaded")
+                elif status == "failed":
+                    error = dl.get("error", "unknown error")
+                    lines.append(f"[failed] {mid}: {error}")
+                else:
+                    lines.append(f"[{status}] {mid}")
+
+            return "\n".join(lines)
+        except Exception:
+            logger.exception("Failed to poll download progress")
+            return "Error fetching download status"
+
     with gr.Tab(label="Settings") as tab:
         gr.Markdown("## TTS Backend")
         tts_backend_radio = gr.Radio(
@@ -150,6 +213,31 @@ def create_settings_tab(
         lang_apply_btn.click(
             apply_lang,
             inputs=[lang_base_url, lang_model_id, lang_api_key_field, api_key_input],
+        )
+
+        gr.Markdown("---")
+
+        gr.Markdown("## Model Downloads")
+        with gr.Row():
+            download_model_input = gr.Textbox(
+                label="Model ID",
+                placeholder="e.g. Systran/faster-whisper-small",
+                scale=3,
+            )
+            download_btn = gr.Button("Download", variant="primary", scale=1)
+        download_status = gr.Textbox(label="Download Status", interactive=False)
+        refresh_downloads_btn = gr.Button("Refresh Progress", variant="secondary", size="sm")
+
+        download_btn.click(
+            download_model,
+            inputs=[download_model_input, api_key_input],
+            outputs=[download_status],
+        )
+
+        refresh_downloads_btn.click(
+            poll_download_progress,
+            inputs=[api_key_input],
+            outputs=[download_status],
         )
 
         gr.Markdown("---")

@@ -2,7 +2,7 @@ from collections.abc import Generator
 import logging
 from pathlib import Path
 import time
-from typing import Literal
+from typing import Any, Literal
 
 import huggingface_hub
 from kokoro_onnx import Kokoro
@@ -177,9 +177,12 @@ class KokoroModelRegistry(ModelRegistry):
             voices=voices_file_path,
         )
 
-    def download_model_files(self, model_id: str) -> None:
+    def download_model_files(self, model_id: str, *, tqdm_class: type[Any] | None = None) -> None:
+        kwargs: dict[str, Any] = {}
+        if tqdm_class is not None:
+            kwargs["tqdm_class"] = tqdm_class
         _model_repo_path_str = huggingface_hub.snapshot_download(
-            repo_id=model_id, repo_type="model", allow_patterns=["model.onnx", "voices.bin", "README.md"]
+            repo_id=model_id, repo_type="model", allow_patterns=["model.onnx", "voices.bin", "README.md"], **kwargs
         )
 
 

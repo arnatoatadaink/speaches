@@ -165,8 +165,8 @@ class ExecutorRegistry:
             self._pyannote_diarization_executor,
         )
 
-    def download_model_by_id(self, model_id: str) -> bool:
+    def download_model_by_id(self, model_id: str, *, tqdm_class: type[Any] | None = None) -> bool:
         for executor in self.all_executors():
             if model_id in [model.id for model in executor.model_registry.list_remote_models()]:
-                return executor.model_registry.download_model_files_if_not_exist(model_id)
+                return executor.model_registry.download_model_files_if_not_exist(model_id, tqdm_class=tqdm_class)
         raise ValueError(f"Model '{model_id}' not found")

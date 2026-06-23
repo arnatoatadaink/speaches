@@ -3,6 +3,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 import logging
 import os
+import time
 from typing import TYPE_CHECKING
 import uuid
 
@@ -23,6 +24,7 @@ from starlette.responses import RedirectResponse
 
 from speaches.config_manager import get_config_manager
 from speaches.dependencies import ApiKeyDependency
+from speaches.download_tracker import get_download_tracker
 from speaches.logger import setup_logger
 from speaches.routers.chat import (
     router as chat_router,
@@ -32,6 +34,9 @@ from speaches.routers.config import (
 )
 from speaches.routers.diarization import (
     router as diarization_router,
+)
+from speaches.routers.downloads import (
+    router as downloads_router,
 )
 from speaches.routers.misc import (
     public_router as misc_public_router,
@@ -90,11 +95,20 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     if config.preload_models:
         logger.info(f"Preloading {len(config.preload_models)} models on startup")
         executor_registry = config_manager.executor_registry
+        tracker = get_download_tracker()
 
         for model_id in config.preload_models:
             logger.info(f"Downloading model: {model_id}")
-            executor_registry.download_model_by_id(model_id)
-            logger.info(f"Successfully downloaded model: {model_id}")
+            start = time.perf_counter()
+            tqdm_class = tracker.start_download(model_id)
+            try:
+                executor_registry.download_model_by_id(model_id, tqdm_class=tqdm_class)
+                tracker.complete_download(model_id)
+                elapsed = time.perf_counter() - start
+                logger.info(f"Successfully downloaded model: {model_id} ({elapsed:.1f}s)")
+            except Exception:
+                tracker.fail_download(model_id, "preload failed")
+                logger.exception(f"Failed to download model: {model_id}")
 
     yield
 
@@ -170,6 +184,7 @@ def create_app() -> FastAPI:
         http_dependencies.append(ApiKeyDependency)
 
     app.include_router(config_router, dependencies=http_dependencies)
+    app.include_router(downloads_router, dependencies=http_dependencies)
     app.include_router(chat_router, dependencies=http_dependencies)
     app.include_router(stt_router, dependencies=http_dependencies)
     app.include_router(models_router, dependencies=http_dependencies)

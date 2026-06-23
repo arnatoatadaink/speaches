@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import (
     APIRouter,
     HTTPException,
@@ -13,10 +15,13 @@ from speaches.api_types import (
     ModelTask,
 )
 from speaches.dependencies import ExecutorRegistryDependency
+from speaches.download_tracker import get_download_tracker
 from speaches.executors.kokoro import KokoroModel, KokoroModelVoice
 from speaches.executors.piper import PiperModel
 from speaches.hf_utils import delete_local_model_repo
 from speaches.model_aliases import ModelId
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["models"])
 
@@ -82,20 +87,27 @@ def get_local_model(executor_registry: ExecutorRegistryDependency, model_id: Mod
 # NOTE: without `response_model` and `JSONResponse` extra fields aren't included in the response
 @router.post("/v1/models/{model_id:path}")
 def download_remote_model(executor_registry: ExecutorRegistryDependency, model_id: ModelId) -> Response:
+    tracker = get_download_tracker()
+    tqdm_class = tracker.start_download(model_id)
     try:
-        was_downloaded = executor_registry.download_model_by_id(model_id)
+        was_downloaded = executor_registry.download_model_by_id(model_id, tqdm_class=tqdm_class)
+        tracker.complete_download(model_id)
         if was_downloaded:
             return Response(status_code=200, content=f"Model '{model_id}' downloaded")
         else:
             return Response(status_code=201, content=f"Model '{model_id}' already exists")
-    # TODO: add a test for this
     except GatedRepoError as error:
+        tracker.fail_download(model_id, str(error))
         raise HTTPException(
             status_code=401,
             detail=f"Model '{model_id}' is a gated repository and requires authentication. Set the HF_TOKEN environment variable to a valid Hugging Face token with access to this model.",
         ) from error
     except ValueError as error:
+        tracker.fail_download(model_id, str(error))
         raise HTTPException(status_code=404, detail=f"Model '{model_id}' not found") from error
+    except Exception as error:
+        tracker.fail_download(model_id, str(error))
+        raise
 
 
 # TODO: document that any model will be deleted regardless if it's supported speaches or not
