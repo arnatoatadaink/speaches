@@ -27,6 +27,9 @@ from speaches.logger import setup_logger
 from speaches.routers.chat import (
     router as chat_router,
 )
+from speaches.routers.config import (
+    router as config_router,
+)
 from speaches.routers.diarization import (
     router as diarization_router,
 )
@@ -166,6 +169,7 @@ def create_app() -> FastAPI:
     if config.api_key is not None:
         http_dependencies.append(ApiKeyDependency)
 
+    app.include_router(config_router, dependencies=http_dependencies)
     app.include_router(chat_router, dependencies=http_dependencies)
     app.include_router(stt_router, dependencies=http_dependencies)
     app.include_router(models_router, dependencies=http_dependencies)

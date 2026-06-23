@@ -42,6 +42,10 @@ class ConfigManager:
         self._api_tts_forwarder: ApiTtsForwarder | None = None
 
     @property
+    def overrides(self) -> ConfigOverrides:
+        return self._overrides
+
+    @property
     def base_config(self) -> Config:
         return self._base_config
 
