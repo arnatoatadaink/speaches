@@ -189,6 +189,19 @@ class Config(BaseSettings):
     """
 
 
+class ConfigOverrides(BaseModel):
+    tts_backend: TtsBackendConfig | None = None
+    lang_backend: LangBackendConfig | None = None
+
+    def merge_into(self, base: Config) -> Config:
+        updates: dict[str, Any] = {}
+        if self.tts_backend is not None:
+            updates["tts_backend"] = self.tts_backend
+        if self.lang_backend is not None:
+            updates["lang_backend"] = self.lang_backend
+        return base.model_copy(update=updates)
+
+
 def resolve_lang_api_config(config: Config) -> ApiBackendConfig:
     lang_api = config.lang_backend.api
     lang_explicitly_set = bool(config.lang_backend.model_fields_set - {"backend"})

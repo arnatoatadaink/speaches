@@ -1,5 +1,6 @@
 """Tests for Realtime API WebSocket functionality."""
 
+from pathlib import Path
 from unittest.mock import MagicMock
 
 from fastapi.testclient import TestClient
@@ -197,11 +198,12 @@ class TestRealtimeSessionConfiguration:
 class TestRealtimeWebSocketEndpoint:
     """Test WebSocket endpoint functionality."""
 
-    def test_websocket_endpoint_exists(self, mocker: MockerFixture) -> None:
+    def test_websocket_endpoint_exists(self, mocker: MockerFixture, tmp_path: Path) -> None:
         """Test that WebSocket endpoint is properly registered."""
         from pydantic import SecretStr
 
         from speaches.config import Config, WhisperConfig
+        from speaches.config_manager import ConfigManager
 
         # Create config without UI to avoid gradio dependency
         config = Config(
@@ -212,9 +214,8 @@ class TestRealtimeWebSocketEndpoint:
             chat_completion_api_key=SecretStr("test-key"),
         )
 
-        # Mock get_config before create_app is called
-        mocker.patch("speaches.main.get_config", return_value=config)
-        mocker.patch("speaches.dependencies.get_config", return_value=config)
+        test_cm = ConfigManager(config, overrides_path=tmp_path / "config_overrides.json")
+        mocker.patch("speaches.config_manager._config_manager", test_cm)
 
         app = create_app()
         client = TestClient(app)

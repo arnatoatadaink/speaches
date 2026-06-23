@@ -2,6 +2,7 @@ from collections.abc import AsyncGenerator, Generator
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 import logging
 import os
+from pathlib import Path
 from typing import Literal, Protocol
 
 from fastapi.testclient import TestClient
@@ -14,7 +15,7 @@ import pytest_asyncio
 from pytest_mock import MockerFixture
 
 from speaches.config import Config, WhisperConfig
-from speaches.dependencies import get_config
+from speaches.config_manager import ConfigManager
 from speaches.main import create_app
 
 DISABLE_LOGGERS = ["multipart.multipart", "faster_whisper"]
@@ -60,25 +61,16 @@ class AclientFactory(Protocol):
 
 
 @pytest_asyncio.fixture()
-async def aclient_factory(mocker: MockerFixture) -> AclientFactory:
+async def aclient_factory(mocker: MockerFixture, tmp_path: Path) -> AclientFactory:
     """Returns a context manager that provides an `AsyncClient` instance with `app` using the provided configuration."""
 
     @asynccontextmanager
     async def inner(config: Config = DEFAULT_CONFIG) -> AsyncGenerator[AsyncClient]:
-        from speaches.executors.shared.registry import ExecutorRegistry
-
-        # NOTE: all calls to `get_config` should be patched. One way to test that this works is to update the original `get_config` to raise an exception and see if the tests fail
-        mocker.patch("speaches.dependencies.get_config", return_value=config)
-        mocker.patch("speaches.main.get_config", return_value=config)
-        mocker.patch("speaches.dependencies.get_executor_registry", return_value=ExecutorRegistry(config))
-        # NOTE: I couldn't get the following to work but it shouldn't matter
-        # mocker.patch(
-        #     "speaches.text_utils.Transcription._ensure_no_word_overlap.get_config", return_value=config
-        # )
+        overrides_path = tmp_path / "config_overrides.json"
+        test_cm = ConfigManager(config, overrides_path=overrides_path)
+        mocker.patch("speaches.config_manager._config_manager", test_cm)
 
         app = create_app()
-        # https://fastapi.tiangolo.com/advanced/testing-dependencies/
-        app.dependency_overrides[get_config] = lambda: config
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test", timeout=TIMEOUT) as aclient:
             yield aclient
 

@@ -23,19 +23,15 @@ from openai.resources.chat.completions import AsyncCompletions
 
 from speaches.api_tts_forwarder import ApiTtsForwarder
 from speaches.audio import Audio
-from speaches.config import Config, resolve_lang_api_config
+from speaches.config import Config
+from speaches.config_manager import ConfigManager, get_config_manager
 from speaches.executors.shared.registry import ExecutorRegistry
 
 logger = logging.getLogger(__name__)
 
-# NOTE: `get_config` is called directly instead of using sub-dependencies so that these functions could be used outside of `FastAPI`
 
-
-# https://fastapi.tiangolo.com/advanced/settings/?h=setti#creating-the-settings-only-once-with-lru_cache
-# WARN: Any new module that ends up calling this function directly (not through `FastAPI` dependency injection) should be patched in `tests/conftest.py`
-@lru_cache
 def get_config() -> Config:
-    return Config()
+    return get_config_manager().effective_config
 
 
 async def get_config_async() -> Config:
@@ -45,10 +41,8 @@ async def get_config_async() -> Config:
 ConfigDependency = Annotated[Config, Depends(get_config_async)]
 
 
-@lru_cache
 def get_executor_registry() -> ExecutorRegistry:
-    config = get_config()
-    return ExecutorRegistry(config)
+    return get_config_manager().executor_registry
 
 
 async def get_executor_registry_async() -> ExecutorRegistry:
@@ -57,6 +51,12 @@ async def get_executor_registry_async() -> ExecutorRegistry:
 
 ExecutorRegistryDependency = Annotated[ExecutorRegistry, Depends(get_executor_registry_async)]
 
+
+async def get_config_manager_async() -> ConfigManager:
+    return get_config_manager()
+
+
+ConfigManagerDependency = Annotated[ConfigManager, Depends(get_config_manager_async)]
 
 security = HTTPBearer(auto_error=False)
 
@@ -124,22 +124,12 @@ def audio_file_dependency(
 AudioFileDependency = Annotated[Audio, Depends(audio_file_dependency)]
 
 
-@lru_cache
 def get_api_tts_forwarder() -> ApiTtsForwarder:
-    config = get_config()
-    return ApiTtsForwarder(config.tts_backend.api)
+    return get_config_manager().api_tts_forwarder
 
 
-@lru_cache
 def get_completion_client() -> AsyncCompletions:
-    config = get_config()
-    lang_api = resolve_lang_api_config(config)
-    oai_client = AsyncOpenAI(
-        base_url=lang_api.base_url,
-        api_key=lang_api.api_key.get_secret_value(),
-        max_retries=0,
-    )
-    return oai_client.chat.completions
+    return get_config_manager().completion_client
 
 
 async def get_completion_client_async() -> AsyncCompletions:

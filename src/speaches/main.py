@@ -21,7 +21,8 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import RedirectResponse
 
-from speaches.dependencies import ApiKeyDependency, get_config, get_executor_registry
+from speaches.config_manager import get_config_manager
+from speaches.dependencies import ApiKeyDependency
 from speaches.logger import setup_logger
 from speaches.routers.chat import (
     router as chat_router,
@@ -78,13 +79,14 @@ TAGS_METADATA = [
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     logger = logging.getLogger(__name__)
-    config = get_config()
+    config_manager = app.state.config_manager
+    config = config_manager.base_config
 
     if config.preload_models:
         logger.info(f"Preloading {len(config.preload_models)} models on startup")
-        executor_registry = get_executor_registry()
+        executor_registry = config_manager.executor_registry
 
         for model_id in config.preload_models:
             logger.info(f"Downloading model: {model_id}")
@@ -95,7 +97,8 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
 
 
 def create_app() -> FastAPI:
-    config = get_config()  # HACK
+    config_manager = get_config_manager()
+    config = config_manager.base_config
     setup_logger(config.log_level)
     logger = logging.getLogger(__name__)
 
@@ -124,6 +127,7 @@ def create_app() -> FastAPI:
         openapi_tags=TAGS_METADATA,
         lifespan=lifespan,
     )
+    app.state.config_manager = config_manager
 
     # Instrument FastAPI app if telemetry is enabled
     if config.otel_exporter_otlp_endpoint:
