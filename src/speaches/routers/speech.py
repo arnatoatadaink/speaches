@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from speaches.api_tts_forwarder import iter_response_bytes
 from speaches.api_types import (
     DEFAULT_SPEECH_RESPONSE_FORMAT,
     MAX_SPEECH_SAMPLE_RATE,
@@ -16,7 +17,7 @@ from speaches.api_types import (
     SpeechResponseFormat,
 )
 from speaches.audio import Audio, stream_audio_as_formatted_bytes
-from speaches.dependencies import ExecutorRegistryDependency
+from speaches.dependencies import ConfigDependency, ExecutorRegistryDependency, get_api_tts_forwarder
 from speaches.executors.shared.handler_protocol import SpeechRequest
 from speaches.model_aliases import ModelId
 from speaches.routers.utils import find_executor_for_model_or_raise, get_model_card_data_or_raise
@@ -81,17 +82,31 @@ def speech_audio_events_to_sse(
         yield format_as_sse(event.model_dump_json())
 
 
-# https://platform.openai.com/docs/api-reference/audio/createSpeech
-@router.post("/v1/audio/speech")
-def synthesize(
+def _synthesize_via_api(body: CreateSpeechRequestBody) -> StreamingResponse:
+    forwarder = get_api_tts_forwarder()
+    # synthesize() is eager: sends request, checks status, raises APIProxyError on failure.
+    # Body streaming is deferred to iter_response_bytes().
+    response = forwarder.synthesize(
+        model=body.model,
+        input_text=body.input,
+        voice=body.voice,
+        response_format=body.response_format,
+        speed=body.speed,
+        stream_format=body.stream_format,
+        sample_rate=body.sample_rate,
+    )
+    media_type = (
+        "text/event-stream" if body.stream_format == "sse" else response_format_to_mime_type(body.response_format)
+    )
+    return StreamingResponse(iter_response_bytes(response), media_type=media_type)
+
+
+def _synthesize_locally(
     executor_registry: ExecutorRegistryDependency,
     body: CreateSpeechRequestBody,
 ) -> StreamingResponse:
     model_card_data = get_model_card_data_or_raise(body.model)
     executor = find_executor_for_model_or_raise(body.model, model_card_data, executor_registry.text_to_speech)
-
-    body.input = strip_emojis(body.input)
-    body.input = strip_markdown_emphasis(body.input)
 
     speech_request = SpeechRequest(
         model=body.model,
@@ -122,3 +137,18 @@ def synthesize(
             logger.warning("Unsupported speed value requested for speech synthesis")
             raise HTTPException(status_code=422, detail=str(e)) from e
         raise
+
+
+# https://platform.openai.com/docs/api-reference/audio/createSpeech
+@router.post("/v1/audio/speech")
+def synthesize(
+    config: ConfigDependency,
+    executor_registry: ExecutorRegistryDependency,
+    body: CreateSpeechRequestBody,
+) -> StreamingResponse:
+    body.input = strip_emojis(body.input)
+    body.input = strip_markdown_emphasis(body.input)
+
+    if config.tts_backend.backend == "api":
+        return _synthesize_via_api(body)
+    return _synthesize_locally(executor_registry, body)

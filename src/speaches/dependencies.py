@@ -21,6 +21,7 @@ from openai import AsyncOpenAI
 from openai.resources.audio import AsyncSpeech, AsyncTranscriptions
 from openai.resources.chat.completions import AsyncCompletions
 
+from speaches.api_tts_forwarder import ApiTtsForwarder
 from speaches.audio import Audio
 from speaches.config import Config, resolve_lang_api_config
 from speaches.executors.shared.registry import ExecutorRegistry
@@ -121,6 +122,12 @@ def audio_file_dependency(
 
 
 AudioFileDependency = Annotated[Audio, Depends(audio_file_dependency)]
+
+
+@lru_cache
+def get_api_tts_forwarder() -> ApiTtsForwarder:
+    config = get_config()
+    return ApiTtsForwarder(config.tts_backend.api)
 
 
 @lru_cache
