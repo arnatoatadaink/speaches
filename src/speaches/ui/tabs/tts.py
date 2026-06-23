@@ -14,7 +14,7 @@ from speaches.ui.utils import http_client_from_gradio_req, openai_client_from_gr
 DEFAULT_TEXT = "A rainbow is an optical phenomenon caused by refraction, internal reflection and dispersion of light in water droplets resulting in a continuous spectrum of light appearing in the sky."
 
 
-def create_tts_tab(config: Config, api_key_input: gr.Textbox) -> None:
+def create_tts_tab(config: Config, api_key_input: gr.Textbox) -> gr.Column:
     async def update_model_dropdown(api_key: str, request: gr.Request) -> gr.Dropdown:
         openai_client = openai_client_from_gradio_req(request, config, api_key or None)
         models = (await openai_client.models.list(extra_query={"task": "text-to-speech"})).data
@@ -57,13 +57,15 @@ def create_tts_tab(config: Config, api_key_input: gr.Textbox) -> None:
 
     with gr.Tab(label="Text-to-Speech") as tab:
         text = gr.Textbox(label="Input Text", value=DEFAULT_TEXT, lines=3)
-        stt_model_dropdown = gr.Dropdown(choices=[], label="Model")
-        voice_dropdown = gr.Dropdown(choices=[], label="Voice")
-        stt_model_dropdown.change(
-            update_voices_dropdown,
-            inputs=[stt_model_dropdown, api_key_input],
-            outputs=[voice_dropdown],
-        )
+        is_local = config.tts_backend.backend == "local"
+        with gr.Column(visible=is_local) as model_controls:
+            stt_model_dropdown = gr.Dropdown(choices=[], label="Model")
+            voice_dropdown = gr.Dropdown(choices=[], label="Voice")
+            stt_model_dropdown.change(
+                update_voices_dropdown,
+                inputs=[stt_model_dropdown, api_key_input],
+                outputs=[voice_dropdown],
+            )
         response_fromat_dropdown = gr.Dropdown(
             choices=SUPPORTED_SPEECH_RESPONSE_FORMATS,
             label="Response Format",
@@ -103,3 +105,5 @@ Default: None (No resampling)
             inputs=[stt_model_dropdown, api_key_input],
             outputs=[voice_dropdown],
         )
+
+    return model_controls
