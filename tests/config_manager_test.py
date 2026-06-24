@@ -133,7 +133,10 @@ class TestConfigManagerUpdateOverrides:
 
     def test_update_preserves_base_config(self, config_manager: ConfigManager, base_config: Config) -> None:
         new_overrides = ConfigOverrides(
-            tts_backend=TtsBackendConfig(backend="api"),
+            tts_backend=TtsBackendConfig(
+                backend="api",
+                api=ApiBackendConfig(base_url="http://tts-api.example.com"),
+            ),
         )
         config_manager.update_overrides(new_overrides)
         assert config_manager.base_config.tts_backend.backend == "local"

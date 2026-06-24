@@ -104,7 +104,10 @@ class TestConfigOverrides:
         assert merged.tts_backend.backend == base_config.tts_backend.backend
 
     def test_merge_both_overrides(self, base_config: Config) -> None:
-        new_tts = TtsBackendConfig(backend="api")
+        new_tts = TtsBackendConfig(
+            backend="api",
+            api=ApiBackendConfig(base_url="http://tts-api.example.com"),
+        )
         new_lang = LangBackendConfig(
             api=ApiBackendConfig(base_url="http://new-lang.example.com/v1"),
         )
@@ -114,12 +117,22 @@ class TestConfigOverrides:
         assert merged.lang_backend.api.base_url == "http://new-lang.example.com/v1"
 
     def test_merge_does_not_mutate_base(self, base_config: Config) -> None:
-        overrides = ConfigOverrides(tts_backend=TtsBackendConfig(backend="api"))
+        overrides = ConfigOverrides(
+            tts_backend=TtsBackendConfig(
+                backend="api",
+                api=ApiBackendConfig(base_url="http://tts-api.example.com"),
+            )
+        )
         overrides.merge_into(base_config)
         assert base_config.tts_backend.backend == "local"
 
     def test_serialization_excludes_none(self) -> None:
-        overrides = ConfigOverrides(tts_backend=TtsBackendConfig(backend="api"))
+        overrides = ConfigOverrides(
+            tts_backend=TtsBackendConfig(
+                backend="api",
+                api=ApiBackendConfig(base_url="http://tts-api.example.com"),
+            )
+        )
         dumped = overrides.model_dump(exclude_none=True)
         assert "lang_backend" not in dumped
         assert dumped["tts_backend"]["backend"] == "api"

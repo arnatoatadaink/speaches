@@ -1,5 +1,5 @@
 import logging
-from typing import Any, Literal
+from typing import Any, Literal, Self
 
 from pydantic import BaseModel, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -42,6 +42,12 @@ class TtsBackendConfig(BaseModel):
     backend: Literal["local", "api"] = "local"
     api: ApiBackendConfig = ApiBackendConfig()
 
+    @model_validator(mode="after")
+    def validate_api_base_url(self) -> Self:
+        if self.backend == "api" and not self.api.base_url:
+            raise ValueError("TTS backend is set to 'api' but api.base_url is empty. Provide a valid base URL.")
+        return self
+
 
 class LangBackendConfig(BaseModel):
     backend: Literal["api"] = "api"
@@ -49,6 +55,12 @@ class LangBackendConfig(BaseModel):
         base_url="http://localhost:11434/v1",
         api_key=SecretStr("cant-be-empty"),
     )
+
+    @model_validator(mode="after")
+    def validate_api_base_url(self) -> Self:
+        if not self.api.base_url:
+            raise ValueError("Lang backend api.base_url is empty. Provide a valid base URL.")
+        return self
 
 
 class WhisperConfig(BaseModel):

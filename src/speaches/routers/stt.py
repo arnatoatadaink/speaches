@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 from fastapi import (
     APIRouter,
     Form,
+    HTTPException,
     Request,
     Response,
 )
@@ -93,16 +94,17 @@ async def get_timestamp_granularities(request: Request) -> TimestampGranularitie
     if form.get("timestamp_granularities[]") is None:
         return DEFAULT_TIMESTAMP_GRANULARITIES
     timestamp_granularities = form.getlist("timestamp_granularities[]")
-    assert timestamp_granularities in TIMESTAMP_GRANULARITIES_COMBINATIONS, (
-        f"{timestamp_granularities} is not a valid value for `timestamp_granularities[]`."
-    )
+    if timestamp_granularities not in TIMESTAMP_GRANULARITIES_COMBINATIONS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"{timestamp_granularities} is not a valid value for `timestamp_granularities[]`.",
+        )
     return timestamp_granularities  # pyrefly: ignore[bad-return]
 
 
-def transcription_response_to_http_response(
+def transcription_response_to_http_response(  # pyrefly: ignore[bad-return]
     res: NonStreamingTranscriptionResponse | Generator[StreamingTranscriptionEvent],
 ) -> Response | StreamingResponse:
-    logger.error(f"Unexpected streaming transcription response type: {type(res)}")
     if isinstance(res, tuple):
         text, media_type = res
         return Response(content=text, media_type=media_type)

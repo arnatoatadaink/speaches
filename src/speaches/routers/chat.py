@@ -9,7 +9,7 @@ from uuid import uuid4
 
 import aiostream
 from cachetools import TTLCache
-from fastapi import APIRouter, Body, Response
+from fastapi import APIRouter, Body, HTTPException, Response
 from fastapi.responses import StreamingResponse
 import openai
 from openai import AsyncStream
@@ -233,7 +233,8 @@ async def handle_completions(
     speech_client: SpeechClientDependency,
     body: Annotated[CompletionCreateParamsBase, Body()],
 ) -> Response | StreamingResponse:
-    assert body.n is None or body.n == 1, "Multiple choices (`n` > 1) are not supported"
+    if body.n is not None and body.n != 1:
+        raise HTTPException(status_code=422, detail="Multiple choices (`n` > 1) are not supported")
 
     for i, message in enumerate(body.messages):
         if message.role == "user":
@@ -257,7 +258,12 @@ async def handle_completions(
                     logger.info(f"Transcript for message {i} content part {j}: {transcript}")
 
         elif message.role == "assistant" and message.audio is not None:
-            transcript = cache[message.audio.id]
+            transcript = cache.get(message.audio.id)
+            if transcript is None:
+                raise HTTPException(
+                    status_code=410,
+                    detail=f"Audio transcript for '{message.audio.id}' has expired or does not exist",
+                )
             body.messages[i] = ChatCompletionAssistantMessageParam(
                 role="assistant",
                 content=transcript,
