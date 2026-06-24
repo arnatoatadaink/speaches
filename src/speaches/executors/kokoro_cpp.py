@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import logging
+import platform
 import shutil
 import subprocess
 import tempfile
 import time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 import huggingface_hub
 from pydantic import BaseModel
@@ -135,20 +136,35 @@ class KokoroCppModelManager(BaseModelManager[KokoroCppModelPath]):
         request: SpeechRequest,
         **_kwargs,
     ) -> SpeechResponse:
+        if request.speed != 1.0:
+            logger.warning(
+                f"kokoro.cpp does not support speed parameter (got {request.speed}), using default speed 1.0"
+            )
+
         start = time.perf_counter()
+        gpu_backend = _resolve_gpu_backend(self.kokoro_cpp_config.gpu_backend)
         with self.load_model(request.model) as model_path:
-            audio_data = _synthesize_via_subprocess(
+            audio_data, actual_sr = _synthesize_via_subprocess(
                 model_path=str(model_path.model_files.model),
                 text=request.text,
                 voice=request.voice,
                 n_threads=self.kokoro_cpp_config.n_threads,
-                use_gpu=self.kokoro_cpp_config.gpu_backend != "cpu",
+                gpu_backend=gpu_backend,
             )
-            yield Audio(audio_data, sample_rate=SAMPLE_RATE)
+            yield Audio(audio_data, sample_rate=actual_sr)
 
         logger.info(
             f"Generated audio for {len(request.text)} characters in {time.perf_counter() - start:.2f}s (kokoro.cpp)"
         )
+
+
+def _resolve_gpu_backend(gpu_backend: Literal["auto", "metal", "cpu"]) -> Literal["metal", "cpu"]:
+    if gpu_backend == "auto":
+        return "metal" if platform.system() == "Darwin" else "cpu"
+    if gpu_backend == "metal" and platform.system() != "Darwin":
+        logger.warning("gpu_backend=metal is only supported on macOS, falling back to cpu")
+        return "cpu"
+    return gpu_backend
 
 
 def _synthesize_via_subprocess(
@@ -157,8 +173,8 @@ def _synthesize_via_subprocess(
     text: str,
     voice: str,
     n_threads: int,
-    use_gpu: bool,
-) -> np.typing.NDArray[np.float32]:
+    gpu_backend: Literal["metal", "cpu"],
+) -> tuple[np.typing.NDArray[np.float32], int]:
     with tempfile.NamedTemporaryFile(suffix=".wav", delete=True) as tmp_file:
         cmd = [
             TTS_CPP_BINARY,
@@ -173,7 +189,7 @@ def _synthesize_via_subprocess(
             "--n-threads",
             str(n_threads),
         ]
-        if use_gpu:
+        if gpu_backend == "metal":
             cmd.append("--use-metal")
 
         result = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=120)
@@ -181,5 +197,7 @@ def _synthesize_via_subprocess(
             msg = f"tts-cli failed (exit {result.returncode}): {result.stderr}"
             raise RuntimeError(msg)
 
-        audio_data, _sr = sf.read(tmp_file.name, dtype="float32")
-        return audio_data
+        audio_data, actual_sr = sf.read(tmp_file.name, dtype="float32")
+        if actual_sr != SAMPLE_RATE:
+            logger.warning(f"kokoro.cpp output sample rate ({actual_sr}) differs from expected ({SAMPLE_RATE})")
+        return audio_data, actual_sr
