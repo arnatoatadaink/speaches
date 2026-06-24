@@ -3,12 +3,19 @@ from __future__ import annotations
 from pathlib import Path
 import sys
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from typing import TYPE_CHECKING
+from unittest.mock import MagicMock, patch
 
+import numpy as np
 import openai.types.audio
 import pytest
 
+if TYPE_CHECKING:
+    from collections.abc import Generator
+
+from speaches.audio import Audio
 from speaches.executors.whisper_cpp import (
+    WhisperCppModelManager,
     _find_ggml_model_file,
     _segment_end_seconds,
     _segment_start_seconds,
@@ -196,3 +203,106 @@ class TestWhisperCppConfig:
         assert config.gpu_backend == "cuda"
         assert config.device_id == 1
         assert config.n_threads == 8
+
+
+class TestHandleStreamingTranscriptionRequest:
+    def _make_request(self) -> SimpleNamespace:
+        from speaches.executors.silero_vad_v5 import VadOptions
+
+        audio = Audio(data=np.zeros(16000, dtype=np.float32), sample_rate=16000)
+        return SimpleNamespace(
+            audio=audio,
+            model="test-model",
+            stream=True,
+            language="en",
+            prompt=None,
+            response_format="json",
+            timestamp_granularities=[],
+            speech_segments=[],
+            vad_options=VadOptions(),
+        )
+
+    def test_text_done_not_empty_with_generator_segments(self) -> None:
+        from speaches.config import WhisperCppConfig
+
+        segments = [_make_segment(0, 200, " Hello"), _make_segment(200, 500, " world.")]
+
+        def transcribe_generator(*_args: object, **_kwargs: object) -> Generator[SimpleNamespace]:
+            yield from segments
+
+        manager = WhisperCppModelManager(ttl=-1, whisper_cpp_config=WhisperCppConfig())
+        request = self._make_request()
+
+        mock_model = MagicMock()
+        mock_model.transcribe = transcribe_generator
+
+        with patch.object(manager, "load_model") as mock_load:
+            mock_ctx = MagicMock()
+            mock_ctx.__enter__ = MagicMock(return_value=mock_model)
+            mock_ctx.__exit__ = MagicMock(return_value=False)
+            mock_load.return_value = mock_ctx
+
+            events = list(manager.handle_streaming_transcription_request(request))
+
+        delta_events = [e for e in events if e.type == "transcript.text.delta"]
+        done_events = [e for e in events if e.type == "transcript.text.done"]
+
+        assert len(delta_events) == 2
+        assert delta_events[0].delta == " Hello"
+        assert delta_events[1].delta == " world."
+
+        assert len(done_events) == 1
+        assert done_events[0].text == " Hello world."
+
+    def test_text_done_with_single_segment(self) -> None:
+        from speaches.config import WhisperCppConfig
+
+        segments = [_make_segment(0, 300, " Test.")]
+
+        def transcribe_generator(*_args: object, **_kwargs: object) -> Generator[SimpleNamespace]:
+            yield from segments
+
+        manager = WhisperCppModelManager(ttl=-1, whisper_cpp_config=WhisperCppConfig())
+        request = self._make_request()
+
+        mock_model = MagicMock()
+        mock_model.transcribe = transcribe_generator
+
+        with patch.object(manager, "load_model") as mock_load:
+            mock_ctx = MagicMock()
+            mock_ctx.__enter__ = MagicMock(return_value=mock_model)
+            mock_ctx.__exit__ = MagicMock(return_value=False)
+            mock_load.return_value = mock_ctx
+
+            events = list(manager.handle_streaming_transcription_request(request))
+
+        done_events = [e for e in events if e.type == "transcript.text.done"]
+        assert len(done_events) == 1
+        assert done_events[0].text == " Test."
+
+    def test_text_done_empty_with_no_segments(self) -> None:
+        from speaches.config import WhisperCppConfig
+
+        def transcribe_generator(*_args: object, **_kwargs: object) -> Generator[SimpleNamespace]:
+            yield from []
+
+        manager = WhisperCppModelManager(ttl=-1, whisper_cpp_config=WhisperCppConfig())
+        request = self._make_request()
+
+        mock_model = MagicMock()
+        mock_model.transcribe = transcribe_generator
+
+        with patch.object(manager, "load_model") as mock_load:
+            mock_ctx = MagicMock()
+            mock_ctx.__enter__ = MagicMock(return_value=mock_model)
+            mock_ctx.__exit__ = MagicMock(return_value=False)
+            mock_load.return_value = mock_ctx
+
+            events = list(manager.handle_streaming_transcription_request(request))
+
+        delta_events = [e for e in events if e.type == "transcript.text.delta"]
+        done_events = [e for e in events if e.type == "transcript.text.done"]
+
+        assert len(delta_events) == 0
+        assert len(done_events) == 1
+        assert done_events[0].text == ""

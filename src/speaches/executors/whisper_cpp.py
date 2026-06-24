@@ -168,10 +168,12 @@ class WhisperCppModelManager(BaseModelManager["WhisperCppModel"]):
     ) -> Generator[StreamingTranscriptionEvent]:
         timelog_start = time.perf_counter()
         with self.load_model(request.model) as whisper:
-            segments = whisper.transcribe(
-                request.audio.data,
-                language=request.language,
-                initial_prompt=request.prompt,
+            segments = list(
+                whisper.transcribe(
+                    request.audio.data,
+                    language=request.language,
+                    initial_prompt=request.prompt,
+                )
             )
 
             for segment in segments:
