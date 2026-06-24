@@ -43,7 +43,11 @@ async def stream_download_progress(tracker: TrackerDependency) -> StreamingRespo
                     yield 'data: {"done": true}\n\n'
                     break
             else:
-                idle_count += 1
+                active = tracker.get_all_active()
+                if active:
+                    idle_count = 0
+                else:
+                    idle_count += 1
                 if idle_count >= max_idle:
                     yield 'data: {"timeout": true}\n\n'
                     break

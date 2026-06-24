@@ -53,6 +53,7 @@ def is_kokoro_cpp_available() -> bool:
 
 class KokoroCppModelFileSet(BaseModel):
     model: Path
+    # Pending TTS.cpp verification (MBC-21): may need --voices-dir flag if voices are external to GGUF
     voices_dir: Path | None = None
 
 

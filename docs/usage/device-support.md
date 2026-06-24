@@ -25,9 +25,9 @@ Each engine uses its own device configuration mechanism. There is no unified dev
 | Engine | Task | Runtime | CUDA | ROCm/HIP | Vulkan | CPU | Binding | Configuration |
 |--------|------|---------|------|----------|--------|-----|---------|---------------|
 | **whisper.cpp** | STT | GGML | Yes | Yes | Yes | Yes | pywhispercpp | `WHISPER_CPP__*` |
-| **kokoro.cpp** | TTS | GGML | Yes | Limited | Yes | Yes | subprocess | `KOKORO_CPP__*` |
+| **kokoro.cpp** | TTS | GGML | No | No | No | Yes | subprocess | `KOKORO_CPP__*` |
 
-C++ engines expand the GPU backend coverage to include Vulkan and native ROCm/HIP, which are not available through the Python engines.
+whisper.cpp expands the GPU backend coverage to include Vulkan and native ROCm/HIP, which are not available through the Python engines. kokoro.cpp (TTS.cpp) currently only supports Metal (macOS) GPU acceleration; CUDA/Vulkan support is expected in future TTS.cpp releases.
 
 C++ engines are **optional** and registered only when their runtime is available:
 - **whisper.cpp**: requires `pywhispercpp` Python package (`pip install pywhispercpp`)
@@ -92,11 +92,9 @@ Models are identified by HuggingFace model card tags (`whisper.cpp` tag + `autom
 Requires `kokoro-cpp` binary in PATH. If not found, the kokoro_cpp executor is not registered.
 
 ```bash
-# GPU backend: "auto", "cuda", "vulkan", or "cpu" (no ROCm)
+# GPU backend: "auto", "metal", or "cpu"
+# "auto" selects Metal on macOS, CPU elsewhere
 KOKORO_CPP__GPU_BACKEND=auto
-
-# GPU device index (for multi-GPU systems)
-KOKORO_CPP__DEVICE_ID=0
 
 # CPU thread count
 KOKORO_CPP__N_THREADS=4

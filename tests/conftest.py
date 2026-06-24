@@ -14,7 +14,7 @@ import pytest
 import pytest_asyncio
 from pytest_mock import MockerFixture
 
-from speaches.config import Config, WhisperConfig
+from speaches.config import ApiBackendConfig, Config, LangBackendConfig, WhisperConfig
 from speaches.config_manager import ConfigManager
 from speaches.dependencies import get_speech_client, get_transcription_client
 from speaches.main import create_app
@@ -36,8 +36,12 @@ DEFAULT_CONFIG = Config(
     vad_model_ttl=DEFAULT_VAD_TTL,
     # disable the UI as it slightly increases the app startup time due to the imports it's doing
     enable_ui=False,
-    chat_completion_base_url="https://api.openai.com/v1",
-    chat_completion_api_key=SecretStr(api_key),
+    lang_backend=LangBackendConfig(
+        api=ApiBackendConfig(
+            base_url="https://api.openai.com/v1",
+            api_key=SecretStr(api_key),
+        )
+    ),
     loopback_host_url=None,
 )
 TIMEOUT = httpx.Timeout(15.0)

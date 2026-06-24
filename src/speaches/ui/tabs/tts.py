@@ -2,6 +2,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 import gradio as gr
+import httpx
 
 from speaches.api_types import (
     MAX_SPEECH_SAMPLE_RATE,
@@ -15,6 +16,16 @@ DEFAULT_TEXT = "A rainbow is an optical phenomenon caused by refraction, interna
 
 
 def create_tts_tab(config: Config, api_key_input: gr.Textbox) -> gr.Column:
+    async def refresh_backend_visibility(api_key: str, request: gr.Request) -> gr.Column:
+        try:
+            http_client = http_client_from_gradio_req(request, config, api_key or None)
+            res = await http_client.get("/v1/config")
+            effective = res.json()
+            is_local_now = effective.get("tts_backend", {}).get("backend", "local") == "local"
+        except (httpx.HTTPError, KeyError):
+            is_local_now = config.tts_backend.backend == "local"
+        return gr.Column(visible=is_local_now)
+
     async def update_model_dropdown(api_key: str, request: gr.Request) -> gr.Dropdown:
         openai_client = openai_client_from_gradio_req(request, config, api_key or None)
         models = (await openai_client.models.list(extra_query={"task": "text-to-speech"})).data
@@ -99,6 +110,7 @@ Default: None (No resampling)
             output,
         )
 
+        tab.select(refresh_backend_visibility, inputs=[api_key_input], outputs=[model_controls])
         tab.select(update_model_dropdown, inputs=[api_key_input], outputs=stt_model_dropdown)
         tab.select(
             update_voices_dropdown,

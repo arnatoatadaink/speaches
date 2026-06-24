@@ -135,6 +135,9 @@ class DownloadTracker:
 
     def start_download(self, model_id: str) -> TrackedTqdm:
         with self._lock:
+            existing = self._downloads.get(model_id)
+            if existing is not None and existing.status == DownloadStatus.IN_PROGRESS:
+                raise ValueError(f"Download already in progress for model: {model_id}")
             self._downloads[model_id] = DownloadProgress(
                 model_id=model_id,
                 status=DownloadStatus.IN_PROGRESS,

@@ -315,8 +315,10 @@ class ConfigManager:
 | `get_config()` | `@lru_cache` | `ConfigManager` シングルトンに置換。BaseConfig は不変、EffectiveConfig を提供 |
 | `get_executor_registry()` | `@lru_cache` | `ConfigManager` 経由で取得。R10 の部分再構築を通じて更新 |
 | `get_completion_client()` | `@lru_cache` | `ConfigManager` 経由で取得。設定変更時に再構築 |
-| `get_speech_client()` | `@lru_cache` | 同上 |
-| `get_transcription_client()` | `@lru_cache` | 同上 |
+| `get_speech_client()` | `@lru_cache` | **lru_cache を維持** (下記注記参照) |
+| `get_transcription_client()` | `@lru_cache` | **lru_cache を維持** (下記注記参照) |
+
+> **実装注記**: `get_speech_client()` と `get_transcription_client()` はループバック HTTP クライアント (ASGI Transport 経由で自分自身の TTS/STT エンドポイントを呼ぶ) であり、バックエンド設定変更とは直接関係しない。ループバックのリクエストは speech/stt router を経由するため、router 側で effective_config を参照して正しくルーティングされる。したがって `@lru_cache` のまま機能的な問題はない。
 
 `ConfigManager` は内部で各オブジェクトの参照を保持し、設定変更時に対象オブジェクトのみを再構築する。
 FastAPI の `Depends()` は `ConfigManager` のメソッドを指すことで、既存の DI パターンとの互換性を維持する。
@@ -329,32 +331,23 @@ FastAPI の `Depends()` は `ConfigManager` のメソッドを指すことで、
 
 #### `main.py` の `ConfigManager` 初期化とライフサイクル
 
-`main.py:98` の `config = get_config()` を `ConfigManager` に置き換える。初期化タイミングと `create_app()` のライフサイクルの関係を以下に定義する:
+> **実装注記**: 実装ではモジュールレベルシングルトン (`_config_manager`) + `get_config_manager()` 遅延初期化方式を採用した。`create_app()` は `get_config_manager()` を呼び出して `app.state.config_manager` に設定する。テストでは `mocker.patch("speaches.config_manager._config_manager", test_cm)` でパッチする。
 
 ```python
+# config_manager.py: モジュールレベルシングルトン
+_config_manager: ConfigManager | None = None
+
+def get_config_manager() -> ConfigManager:
+    global _config_manager
+    if _config_manager is None:
+        _config_manager = ConfigManager(Config())
+    return _config_manager
+
+# main.py: create_app() で取得して app.state に保持
 def create_app() -> FastAPI:
-    config = Config()  # 起動時設定の構築 (現行通り)
-    config_manager = ConfigManager(config)  # ConfigManager の初期化
-
-    app = FastAPI(...)
-
-    # ConfigManager を app.state に保持
+    config_manager = get_config_manager()
     app.state.config_manager = config_manager
-
-    # lifespan やルーター登録で使用される設定は base_config から取得
-    # (起動時設定は不変のため問題なし)
-    if config_manager.base_config.allow_origins is not None:
-        app.add_middleware(...)
-
-    # FastAPI DI でのアクセス
-    def get_config_manager() -> ConfigManager:
-        return app.state.config_manager
-
-    def get_effective_config(cm: ConfigManager = Depends(get_config_manager)) -> Config:
-        return cm.effective_config
-
-    # ルーター登録
-    app.include_router(...)
+    ...
 ```
 
 `create_app()` 内で `config` が使用される箇所 (ミドルウェア設定、ルーター登録の条件分岐等) は `config_manager.base_config` を参照する。これらは起動時にのみ評価される設定であり、実行時変更の対象外である。
@@ -574,7 +567,7 @@ v1 は全タスク共通の `DeviceType = Literal["auto", "cuda", "rocm", "vulka
 | エンジン | ランタイム | CUDA | ROCm/HIP | Vulkan | CPU | 備考 |
 |----------|----------|------|----------|--------|-----|------|
 | whisper.cpp | GGML | o | o | o | o | ビルド時にバックエンド選択。GGML_CUDA / GGML_VULKAN / GGML_HIP |
-| kokoro.cpp | GGML | o | △ | o | o | GGMLベース、whisper.cpp と同系統 |
+| kokoro.cpp | GGML | x | x | x | o | TTS.cpp は現時点で Metal (macOS) のみ GPU 対応。CUDA/Vulkan は将来追加予定 |
 | sherpa-onnx | ONNX Runtime (C++) | o | o (*3) | x (*4) | o | 実行時に EP 切替可能 |
 
 - (*3) sherpa-onnx の ROCm は MIGraphX EP 経由 (ROCm 7.1+ 推奨)
@@ -748,8 +741,8 @@ class WhisperCppConfig(BaseModel):
     n_threads: int = 4
 
 class KokoroCppConfig(BaseModel):
-    gpu_backend: Literal["auto", "cuda", "vulkan", "cpu"] = "auto"
-    device_id: int = 0
+    # TTS.cpp currently only supports Metal (macOS) GPU acceleration
+    gpu_backend: Literal["auto", "metal", "cpu"] = "auto"
     n_threads: int = 4
 ```
 

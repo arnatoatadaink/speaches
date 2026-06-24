@@ -88,7 +88,10 @@ def get_local_model(executor_registry: ExecutorRegistryDependency, model_id: Mod
 @router.post("/v1/models/{model_id:path}")
 def download_remote_model(executor_registry: ExecutorRegistryDependency, model_id: ModelId) -> Response:
     tracker = get_download_tracker()
-    tqdm_class = tracker.start_download(model_id)
+    try:
+        tqdm_class = tracker.start_download(model_id)
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
     try:
         was_downloaded = executor_registry.download_model_by_id(model_id, tqdm_class=tqdm_class)
         tracker.complete_download(model_id)

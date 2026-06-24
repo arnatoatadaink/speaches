@@ -213,7 +213,7 @@ class Config(BaseSettings):
     """
     List of model IDs to download during application startup.
     Models will be downloaded sequentially if they do not already exist locally.
-    Application will exit if any model fails to download or is not found in the registry.
+    If a model fails to download, the error is logged and remaining models continue downloading.
     Example: ["Systran/faster-whisper-tiny", "rhasspy/piper-voices"]
     """
 

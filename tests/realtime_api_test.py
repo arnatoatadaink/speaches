@@ -8,7 +8,7 @@ from pydantic import SecretStr
 import pytest
 from pytest_mock import MockerFixture
 
-from speaches.config import Config, WhisperConfig
+from speaches.config import ApiBackendConfig, Config, LangBackendConfig, WhisperConfig
 from speaches.main import create_app
 from speaches.realtime.session import create_session_object_configuration
 from speaches.realtime.utils import verify_websocket_api_key
@@ -30,8 +30,12 @@ class TestRealtimeWebSocketAuthentication:
             api_key=SecretStr("test-api-key"),
             whisper=WhisperConfig(),
             enable_ui=False,
-            chat_completion_base_url="https://api.openai.com/v1",
-            chat_completion_api_key=SecretStr("test-key"),
+            lang_backend=LangBackendConfig(
+                api=ApiBackendConfig(
+                    base_url="https://api.openai.com/v1",
+                    api_key=SecretStr("test-key"),
+                )
+            ),
         )
 
         # Should not raise exception
@@ -48,8 +52,12 @@ class TestRealtimeWebSocketAuthentication:
             api_key=SecretStr("test-api-key"),
             whisper=WhisperConfig(),
             enable_ui=False,
-            chat_completion_base_url="https://api.openai.com/v1",
-            chat_completion_api_key=SecretStr("test-key"),
+            lang_backend=LangBackendConfig(
+                api=ApiBackendConfig(
+                    base_url="https://api.openai.com/v1",
+                    api_key=SecretStr("test-key"),
+                )
+            ),
         )
 
         await verify_websocket_api_key(mock_ws, config)
@@ -65,8 +73,12 @@ class TestRealtimeWebSocketAuthentication:
             api_key=SecretStr("test-api-key"),
             whisper=WhisperConfig(),
             enable_ui=False,
-            chat_completion_base_url="https://api.openai.com/v1",
-            chat_completion_api_key=SecretStr("test-key"),
+            lang_backend=LangBackendConfig(
+                api=ApiBackendConfig(
+                    base_url="https://api.openai.com/v1",
+                    api_key=SecretStr("test-key"),
+                )
+            ),
         )
 
         await verify_websocket_api_key(mock_ws, config)
@@ -82,8 +94,12 @@ class TestRealtimeWebSocketAuthentication:
             api_key=None,  # No API key configured
             whisper=WhisperConfig(),
             enable_ui=False,
-            chat_completion_base_url="https://api.openai.com/v1",
-            chat_completion_api_key=SecretStr("test-key"),
+            lang_backend=LangBackendConfig(
+                api=ApiBackendConfig(
+                    base_url="https://api.openai.com/v1",
+                    api_key=SecretStr("test-key"),
+                )
+            ),
         )
 
         # Should not raise exception when no API key is configured
@@ -102,8 +118,12 @@ class TestRealtimeWebSocketAuthentication:
             api_key=SecretStr("correct-key"),
             whisper=WhisperConfig(),
             enable_ui=False,
-            chat_completion_base_url="https://api.openai.com/v1",
-            chat_completion_api_key=SecretStr("test-key"),
+            lang_backend=LangBackendConfig(
+                api=ApiBackendConfig(
+                    base_url="https://api.openai.com/v1",
+                    api_key=SecretStr("test-key"),
+                )
+            ),
         )
 
         with pytest.raises(WebSocketException):
@@ -122,8 +142,12 @@ class TestRealtimeWebSocketAuthentication:
             api_key=SecretStr("required-key"),
             whisper=WhisperConfig(),
             enable_ui=False,
-            chat_completion_base_url="https://api.openai.com/v1",
-            chat_completion_api_key=SecretStr("test-key"),
+            lang_backend=LangBackendConfig(
+                api=ApiBackendConfig(
+                    base_url="https://api.openai.com/v1",
+                    api_key=SecretStr("test-key"),
+                )
+            ),
         )
 
         with pytest.raises(WebSocketException):
@@ -202,7 +226,7 @@ class TestRealtimeWebSocketEndpoint:
         """Test that WebSocket endpoint is properly registered."""
         from pydantic import SecretStr
 
-        from speaches.config import Config, WhisperConfig
+        from speaches.config import ApiBackendConfig, Config, LangBackendConfig, WhisperConfig
         from speaches.config_manager import ConfigManager
 
         # Create config without UI to avoid gradio dependency
@@ -210,8 +234,12 @@ class TestRealtimeWebSocketEndpoint:
             api_key=None,
             whisper=WhisperConfig(),
             enable_ui=False,  # Disable UI to avoid gradio import
-            chat_completion_base_url="https://api.openai.com/v1",
-            chat_completion_api_key=SecretStr("test-key"),
+            lang_backend=LangBackendConfig(
+                api=ApiBackendConfig(
+                    base_url="https://api.openai.com/v1",
+                    api_key=SecretStr("test-key"),
+                )
+            ),
         )
 
         test_cm = ConfigManager(config, overrides_path=tmp_path / "config_overrides.json")

@@ -137,6 +137,10 @@ class WhisperCppModelManager(BaseModelManager["WhisperCppModel"]):
         request: TranscriptionRequest,
         **_kwargs,
     ) -> NonStreamingTranscriptionResponse:
+        if request.response_format == "diarized_json":
+            raise NotImplementedError(
+                f"'{request.response_format}' response format is not supported for '{request.model}' model."
+            )
         timelog_start = time.perf_counter()
         with self.load_model(request.model) as whisper:
             segments = whisper.transcribe(
@@ -198,6 +202,10 @@ class WhisperCppModelManager(BaseModelManager["WhisperCppModel"]):
         request: TranslationRequest,
         **_kwargs,
     ) -> TranslationResponse:
+        if request.response_format == "diarized_json":
+            raise NotImplementedError(
+                f"'{request.response_format}' response format is not supported for '{request.model}' model."
+            )
         with self.load_model(request.model) as whisper:
             segments = whisper.transcribe(
                 request.audio.data,

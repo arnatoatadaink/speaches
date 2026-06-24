@@ -59,7 +59,7 @@ class CreateSpeechRequestBody(BaseModel):
     voice: str
     response_format: SpeechResponseFormat = DEFAULT_SPEECH_RESPONSE_FORMAT
     # https://platform.openai.com/docs/api-reference/audio/createSpeech#audio-createspeech-voice
-    speed: float = 1.0
+    speed: float = Field(default=1.0, ge=0.1, le=10.0)
     """The speed of the generated audio. 1.0 is the default. Different models have different supported speed ranges."""
     stream_format: Literal["audio", "sse"] = "audio"
     """The format to stream the audio in. Supported formats are sse and audio"""
@@ -132,6 +132,10 @@ def _synthesize_locally(
             speech_request,
         )
         if body.stream_format == "sse":
+            if body.sample_rate is not None:
+                logger.warning(
+                    "sample_rate is ignored when stream_format=sse; audio is returned at the model's native sample rate"
+                )
             return StreamingResponse(
                 speech_audio_events_to_sse(audio_gen_to_speech_audio_events(audio_generator)),
                 media_type="text/event-stream",
