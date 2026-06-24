@@ -231,6 +231,13 @@ class ConfigOverrides(BaseModel):
         return base.model_copy(update=updates)
 
 
+def resolve_loopback_base_url(config: Config) -> str:
+    if config.loopback_host_url is not None:
+        return f"{config.loopback_host_url}/v1"
+    host = "127.0.0.1" if config.host in ("0.0.0.0", "::") else config.host
+    return f"http://{host}:{config.port}/v1"
+
+
 def resolve_lang_api_config(config: Config) -> ApiBackendConfig:
     lang_api = config.lang_backend.api
     lang_explicitly_set = bool(config.lang_backend.model_fields_set - {"backend"})

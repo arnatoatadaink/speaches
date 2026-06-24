@@ -25,6 +25,7 @@ import numpy as np
 from openai import AsyncOpenAI
 from pydantic import ValidationError
 
+from speaches.config import resolve_loopback_base_url
 from speaches.dependencies import (
     ConfigDependency,
     ExecutorRegistryDependency,
@@ -264,7 +265,7 @@ async def realtime_webrtc(
     executor_registry: ExecutorRegistryDependency,
 ) -> Response:
     completion_client = AsyncOpenAI(
-        base_url=f"http://{config.host}:{config.port}/v1",
+        base_url=resolve_loopback_base_url(config),
         api_key=config.api_key.get_secret_value() if config.api_key else "cant-be-empty",
         max_retries=0,
     ).chat.completions
