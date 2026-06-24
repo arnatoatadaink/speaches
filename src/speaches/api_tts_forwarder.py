@@ -1,6 +1,7 @@
 from collections.abc import Generator
 from datetime import UTC, datetime
 import logging
+import threading
 from typing import Any
 
 import httpx
@@ -30,6 +31,9 @@ class ApiTtsForwarder:
             headers=headers,
             timeout=httpx.Timeout(timeout=300.0, connect=10.0),
         )
+        self._ref_lock = threading.Lock()
+        self._in_flight = 0
+        self._close_pending = False
 
     def synthesize(
         self,
@@ -115,5 +119,19 @@ class ApiTtsForwarder:
 
         return response
 
+    def acquire(self) -> None:
+        with self._ref_lock:
+            self._in_flight += 1
+
+    def release(self) -> None:
+        with self._ref_lock:
+            self._in_flight -= 1
+            if self._close_pending and self._in_flight == 0:
+                self._client.close()
+
     def close(self) -> None:
-        self._client.close()
+        with self._ref_lock:
+            if self._in_flight > 0:
+                self._close_pending = True
+            else:
+                self._client.close()

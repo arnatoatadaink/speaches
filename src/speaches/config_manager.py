@@ -8,7 +8,7 @@ import threading
 from typing import TYPE_CHECKING
 
 from speaches.api_tts_forwarder import ApiTtsForwarder
-from speaches.config import Config, ConfigOverrides, resolve_lang_api_config
+from speaches.config import Config, ConfigOverrides, LangBackendConfig, TtsBackendConfig, resolve_lang_api_config
 from speaches.executors.shared.base_model_manager import check_rocm_ort_providers
 from speaches.executors.shared.registry import ExecutorRegistry
 
@@ -77,17 +77,37 @@ class ConfigManager:
             self._api_tts_forwarder = self._build_api_tts_forwarder()
         return self._api_tts_forwarder
 
+    def acquire_api_tts_forwarder(self) -> ApiTtsForwarder:
+        with self._lock:
+            if self._api_tts_forwarder is None:
+                self._api_tts_forwarder = self._build_api_tts_forwarder()
+            self._api_tts_forwarder.acquire()
+            return self._api_tts_forwarder
+
+    def _rebuild_locked(self, overrides: ConfigOverrides) -> None:
+        self._overrides = overrides
+        self._effective = overrides.merge_into(self._base_config)
+        self._executor_registry.rebuild_tts(self._effective)
+        self._completion_client = self._build_completion_client()
+        old_forwarder = self._api_tts_forwarder
+        self._api_tts_forwarder = self._build_api_tts_forwarder()
+        if old_forwarder is not None:
+            old_forwarder.close()
+        self._save_overrides()
+
     def update_overrides(self, overrides: ConfigOverrides) -> None:
         with self._lock:
-            self._overrides = overrides
-            self._effective = overrides.merge_into(self._base_config)
-            self._executor_registry.rebuild_tts(self._effective)
-            self._completion_client = self._build_completion_client()
-            old_forwarder = self._api_tts_forwarder
-            self._api_tts_forwarder = self._build_api_tts_forwarder()
-            if old_forwarder is not None:
-                old_forwarder.close()
-            self._save_overrides()
+            self._rebuild_locked(overrides)
+
+    def update_tts_backend(self, tts_backend: TtsBackendConfig) -> None:
+        with self._lock:
+            new_overrides = self._overrides.model_copy(update={"tts_backend": tts_backend})
+            self._rebuild_locked(new_overrides)
+
+    def update_lang_backend(self, lang_backend: LangBackendConfig) -> None:
+        with self._lock:
+            new_overrides = self._overrides.model_copy(update={"lang_backend": lang_backend})
+            self._rebuild_locked(new_overrides)
 
     def _build_completion_client(self) -> AsyncCompletions:
         from openai import AsyncOpenAI

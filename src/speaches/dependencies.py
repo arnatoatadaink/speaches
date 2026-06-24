@@ -21,7 +21,6 @@ from openai import AsyncOpenAI
 from openai.resources.audio import AsyncSpeech, AsyncTranscriptions
 from openai.resources.chat.completions import AsyncCompletions
 
-from speaches.api_tts_forwarder import ApiTtsForwarder
 from speaches.audio import Audio
 from speaches.config import Config
 from speaches.config_manager import ConfigManager, get_config_manager
@@ -122,10 +121,6 @@ def audio_file_dependency(
 
 
 AudioFileDependency = Annotated[Audio, Depends(audio_file_dependency)]
-
-
-def get_api_tts_forwarder() -> ApiTtsForwarder:
-    return get_config_manager().api_tts_forwarder
 
 
 def get_completion_client() -> AsyncCompletions:

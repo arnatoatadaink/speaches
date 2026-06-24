@@ -162,3 +162,35 @@ class TestApiTtsForwarderClose:
         forwarder = ApiTtsForwarder(api_config)
         forwarder.close()
         assert forwarder._client.is_closed  # noqa: SLF001
+
+    def test_close_defers_when_in_flight(self, api_config: ApiBackendConfig) -> None:
+        forwarder = ApiTtsForwarder(api_config)
+        forwarder.acquire()
+        forwarder.close()
+        assert not forwarder._client.is_closed  # noqa: SLF001
+        assert forwarder._close_pending  # noqa: SLF001
+
+    def test_release_closes_when_pending(self, api_config: ApiBackendConfig) -> None:
+        forwarder = ApiTtsForwarder(api_config)
+        forwarder.acquire()
+        forwarder.close()
+        forwarder.release()
+        assert forwarder._client.is_closed  # noqa: SLF001
+
+    def test_release_without_pending_does_not_close(self, api_config: ApiBackendConfig) -> None:
+        forwarder = ApiTtsForwarder(api_config)
+        forwarder.acquire()
+        forwarder.release()
+        assert not forwarder._client.is_closed  # noqa: SLF001
+        forwarder.close()
+
+    def test_multiple_acquire_release(self, api_config: ApiBackendConfig) -> None:
+        forwarder = ApiTtsForwarder(api_config)
+        forwarder.acquire()
+        forwarder.acquire()
+        forwarder.close()
+        assert not forwarder._client.is_closed  # noqa: SLF001
+        forwarder.release()
+        assert not forwarder._client.is_closed  # noqa: SLF001
+        forwarder.release()
+        assert forwarder._client.is_closed  # noqa: SLF001

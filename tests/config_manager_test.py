@@ -115,6 +115,22 @@ class TestConfigManagerUpdateOverrides:
         assert config_manager._api_tts_forwarder is not old_forwarder  # noqa: SLF001
         assert old_forwarder._client.is_closed  # noqa: SLF001
 
+    def test_update_overrides_defers_close_when_in_flight(self, config_manager: ConfigManager) -> None:
+        forwarder = config_manager.acquire_api_tts_forwarder()
+
+        new_overrides = ConfigOverrides(
+            tts_backend=TtsBackendConfig(
+                backend="api",
+                api=ApiBackendConfig(base_url="http://new.example.com/v1"),
+            )
+        )
+        config_manager.update_overrides(new_overrides)
+        assert not forwarder._client.is_closed  # noqa: SLF001
+        assert forwarder._close_pending  # noqa: SLF001
+
+        forwarder.release()
+        assert forwarder._client.is_closed  # noqa: SLF001
+
     def test_update_preserves_base_config(self, config_manager: ConfigManager, base_config: Config) -> None:
         new_overrides = ConfigOverrides(
             tts_backend=TtsBackendConfig(backend="api"),
@@ -122,6 +138,42 @@ class TestConfigManagerUpdateOverrides:
         config_manager.update_overrides(new_overrides)
         assert config_manager.base_config.tts_backend.backend == "local"
         assert config_manager.base_config is base_config
+
+
+class TestConfigManagerFieldLevelUpdates:
+    def test_update_tts_backend_preserves_lang_override(self, config_manager: ConfigManager) -> None:
+        lang = LangBackendConfig(
+            api=ApiBackendConfig(base_url="http://lang.example.com/v1"),
+        )
+        config_manager.update_lang_backend(lang)
+        assert config_manager.effective_config.lang_backend.api.base_url == "http://lang.example.com/v1"
+
+        tts = TtsBackendConfig(backend="api", api=ApiBackendConfig(base_url="http://tts.example.com/v1"))
+        config_manager.update_tts_backend(tts)
+
+        assert config_manager.effective_config.tts_backend.backend == "api"
+        assert config_manager.effective_config.lang_backend.api.base_url == "http://lang.example.com/v1"
+
+    def test_update_lang_backend_preserves_tts_override(self, config_manager: ConfigManager) -> None:
+        tts = TtsBackendConfig(backend="api", api=ApiBackendConfig(base_url="http://tts.example.com/v1"))
+        config_manager.update_tts_backend(tts)
+        assert config_manager.effective_config.tts_backend.backend == "api"
+
+        lang = LangBackendConfig(
+            api=ApiBackendConfig(base_url="http://lang.example.com/v1"),
+        )
+        config_manager.update_lang_backend(lang)
+
+        assert config_manager.effective_config.tts_backend.backend == "api"
+        assert config_manager.effective_config.tts_backend.api.base_url == "http://tts.example.com/v1"
+        assert config_manager.effective_config.lang_backend.api.base_url == "http://lang.example.com/v1"
+
+    def test_update_tts_backend_persists(self, config_manager: ConfigManager) -> None:
+        tts = TtsBackendConfig(backend="api", api=ApiBackendConfig(base_url="http://tts.example.com/v1"))
+        config_manager.update_tts_backend(tts)
+
+        saved_data = json.loads(config_manager._overrides_path.read_text())  # noqa: SLF001
+        assert saved_data["tts_backend"]["backend"] == "api"
 
 
 class TestConfigManagerOverridesRoundTrip:
