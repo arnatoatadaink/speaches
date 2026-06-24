@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path  # noqa: TC003 — Pydantic needs Path at runtime (KokoroCppModelFileSet)
 import platform
 import shutil
 import subprocess
@@ -27,7 +28,6 @@ from speaches.tracing import traced_generator
 
 if TYPE_CHECKING:
     from collections.abc import Generator
-    from pathlib import Path
 
     import numpy as np
 
@@ -53,7 +53,6 @@ def is_kokoro_cpp_available() -> bool:
 
 class KokoroCppModelFileSet(BaseModel):
     model: Path
-    # Pending TTS.cpp verification (MBC-21): may need --voices-dir flag if voices are external to GGUF
     voices_dir: Path | None = None
 
 
