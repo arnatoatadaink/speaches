@@ -68,13 +68,17 @@ class ConfigManager:
     @property
     def completion_client(self) -> AsyncCompletions:
         if self._completion_client is None:
-            self._completion_client = self._build_completion_client()
+            with self._lock:
+                if self._completion_client is None:
+                    self._completion_client = self._build_completion_client()
         return self._completion_client
 
     @property
     def api_tts_forwarder(self) -> ApiTtsForwarder:
         if self._api_tts_forwarder is None:
-            self._api_tts_forwarder = self._build_api_tts_forwarder()
+            with self._lock:
+                if self._api_tts_forwarder is None:
+                    self._api_tts_forwarder = self._build_api_tts_forwarder()
         return self._api_tts_forwarder
 
     def acquire_api_tts_forwarder(self) -> ApiTtsForwarder:
@@ -84,30 +88,40 @@ class ConfigManager:
             self._api_tts_forwarder.acquire()
             return self._api_tts_forwarder
 
-    def _rebuild_locked(self, overrides: ConfigOverrides) -> None:
+    def _apply_overrides_locked(self, overrides: ConfigOverrides) -> None:
         self._overrides = overrides
         self._effective = overrides.merge_into(self._base_config)
+
+    def _rebuild_tts_resources(self) -> None:
         self._executor_registry.rebuild_tts(self._effective)
-        self._completion_client = self._build_completion_client()
         old_forwarder = self._api_tts_forwarder
         self._api_tts_forwarder = self._build_api_tts_forwarder()
         if old_forwarder is not None:
             old_forwarder.close()
-        self._save_overrides()
+
+    def _rebuild_lang_resources(self) -> None:
+        self._completion_client = self._build_completion_client()
 
     def update_overrides(self, overrides: ConfigOverrides) -> None:
         with self._lock:
-            self._rebuild_locked(overrides)
+            self._apply_overrides_locked(overrides)
+            self._rebuild_tts_resources()
+            self._rebuild_lang_resources()
+            self._save_overrides()
 
     def update_tts_backend(self, tts_backend: TtsBackendConfig) -> None:
         with self._lock:
             new_overrides = self._overrides.model_copy(update={"tts_backend": tts_backend})
-            self._rebuild_locked(new_overrides)
+            self._apply_overrides_locked(new_overrides)
+            self._rebuild_tts_resources()
+            self._save_overrides()
 
     def update_lang_backend(self, lang_backend: LangBackendConfig) -> None:
         with self._lock:
             new_overrides = self._overrides.model_copy(update={"lang_backend": lang_backend})
-            self._rebuild_locked(new_overrides)
+            self._apply_overrides_locked(new_overrides)
+            self._rebuild_lang_resources()
+            self._save_overrides()
 
     def _build_completion_client(self) -> AsyncCompletions:
         from openai import AsyncOpenAI
@@ -144,16 +158,14 @@ class ConfigManager:
 
 
 _config_manager: ConfigManager | None = None
-
-
-def init_config_manager(config: Config, *, overrides_path: Path | None = None) -> ConfigManager:
-    global _config_manager  # noqa: PLW0603
-    _config_manager = ConfigManager(config, overrides_path=overrides_path)
-    return _config_manager
+_config_manager_lock = threading.Lock()
 
 
 def get_config_manager() -> ConfigManager:
     global _config_manager  # noqa: PLW0603
-    if _config_manager is None:
-        _config_manager = ConfigManager(Config())
-    return _config_manager
+    if _config_manager is not None:
+        return _config_manager
+    with _config_manager_lock:
+        if _config_manager is None:
+            _config_manager = ConfigManager(Config())
+        return _config_manager

@@ -16,6 +16,7 @@ from pytest_mock import MockerFixture
 
 from speaches.config import Config, WhisperConfig
 from speaches.config_manager import ConfigManager
+from speaches.dependencies import get_speech_client, get_transcription_client
 from speaches.main import create_app
 
 DISABLE_LOGGERS = ["multipart.multipart", "faster_whisper"]
@@ -69,6 +70,8 @@ async def aclient_factory(mocker: MockerFixture, tmp_path: Path) -> AclientFacto
         overrides_path = tmp_path / "config_overrides.json"
         test_cm = ConfigManager(config, overrides_path=overrides_path)
         mocker.patch("speaches.config_manager._config_manager", test_cm)
+        get_speech_client.cache_clear()
+        get_transcription_client.cache_clear()
 
         app = create_app()
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test", timeout=TIMEOUT) as aclient:
