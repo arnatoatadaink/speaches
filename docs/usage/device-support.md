@@ -39,6 +39,8 @@ C++ engines are **optional** and registered only when their runtime is available
 
 ```bash
 # Device selection: "auto", "cuda", or "cpu"
+# "auto" resolves to "cuda" if CUDA is available and has sufficient VRAM (>=150MB free),
+# otherwise falls back to "cpu". This prevents CTranslate2 abort() on VRAM exhaustion.
 WHISPER__INFERENCE_DEVICE=auto
 
 # GPU device index (for multi-GPU systems)

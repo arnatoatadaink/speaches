@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
+import ctranslate2
 from faster_whisper import BatchedInferencePipeline, WhisperModel
 import faster_whisper.transcribe
 import huggingface_hub
@@ -127,6 +128,59 @@ class WhisperModelRegistry(ModelRegistry[Model, WhisperModelFiles]):
 
 whisper_model_registry = WhisperModelRegistry(hf_model_filter=hf_model_filter)
 
+MINIMUM_CUDA_VRAM_MB = 150
+
+
+def resolve_ctranslate2_device(
+    device: str,
+    device_index: int | list[int] = 0,
+) -> Literal["cpu", "cuda"]:
+    if device == "cpu":
+        return "cpu"
+
+    cuda_device_count = ctranslate2.get_cuda_device_count()
+    if cuda_device_count == 0:
+        if device == "cuda":
+            logger.warning("CUDA device requested but no CUDA devices found, falling back to cpu")
+        else:
+            logger.info("No CUDA devices found, resolving inference_device=auto to cpu")
+        return "cpu"
+
+    idx = device_index if isinstance(device_index, int) else device_index[0]
+    try:
+        import torch
+
+        free_vram, total_vram = torch.cuda.mem_get_info(idx)
+        free_vram_mb = free_vram / (1024 * 1024)
+        total_vram_mb = total_vram / (1024 * 1024)
+
+        if free_vram_mb < MINIMUM_CUDA_VRAM_MB:
+            logger.warning(
+                "Insufficient CUDA VRAM for CTranslate2: %.0fMB free / %.0fMB total "
+                "(minimum %dMB required), falling back to cpu",
+                free_vram_mb,
+                total_vram_mb,
+                MINIMUM_CUDA_VRAM_MB,
+            )
+            return "cpu"
+
+        logger.info(
+            "CUDA VRAM check passed: %.0fMB free / %.0fMB total on device %d, using cuda",
+            free_vram_mb,
+            total_vram_mb,
+            idx,
+        )
+        return "cuda"
+    except ImportError:
+        logger.info(
+            "torch not available for VRAM check; %d CUDA device(s) detected, using cuda",
+            cuda_device_count,
+        )
+        return "cuda"
+    except Exception:
+        logger.exception("CUDA VRAM check failed, falling back to cpu")
+        return "cpu"
+
 
 class WhisperModelManager(BaseModelManager[WhisperModel]):
     def __init__(self, ttl: int, whisper_config: WhisperConfig) -> None:
@@ -134,9 +188,13 @@ class WhisperModelManager(BaseModelManager[WhisperModel]):
         self.whisper_config = whisper_config
 
     def _load_fn(self, model_id: str) -> WhisperModel:
+        resolved_device = resolve_ctranslate2_device(
+            self.whisper_config.inference_device,
+            self.whisper_config.device_index,
+        )
         return WhisperModel(
             model_id,
-            device=self.whisper_config.inference_device,
+            device=resolved_device,
             device_index=self.whisper_config.device_index,
             compute_type=self.whisper_config.compute_type,
             cpu_threads=self.whisper_config.cpu_threads,
