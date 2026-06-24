@@ -34,6 +34,11 @@ RUN --mount=type=cache,target=/home/ubuntu/.cache/uv,uid=1000,gid=1000 \
 COPY --chown=ubuntu . .
 RUN --mount=type=cache,target=/home/ubuntu/.cache/uv,uid=1000,gid=1000 \
     uv sync --frozen --compile-bytecode --no-dev
+ARG INSTALL_WHISPER_CPP=false
+RUN --mount=type=cache,target=/home/ubuntu/.cache/uv,uid=1000,gid=1000 \
+    if [ "$INSTALL_WHISPER_CPP" = "true" ]; then \
+        uv sync --frozen --compile-bytecode --no-dev --extra whisper-cpp; \
+    fi
 # Creating a directory for the cache to avoid the following error:
 # PermissionError: [Errno 13] Permission denied: '/home/ubuntu/.cache/huggingface/hub'
 # This error occurs because the volume is mounted as root and the `ubuntu` user doesn't have permission to write to it. Pre-creating the directory solves this issue.

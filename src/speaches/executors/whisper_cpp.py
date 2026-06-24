@@ -45,7 +45,7 @@ logger = logging.getLogger(__name__)
 
 hf_model_filter = HfModelFilter(
     task=TASK_NAME_TAG,
-    tags={"whisper.cpp"},
+    model_name="whisper.cpp",
 )
 
 

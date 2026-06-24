@@ -71,8 +71,8 @@ class WhisperCppConfig(BaseModel):
 
 
 class KokoroCppConfig(BaseModel):
-    gpu_backend: Literal["auto", "cuda", "vulkan", "cpu"] = "auto"
-    device_id: int = 0
+    # TTS.cpp currently only supports Metal (macOS) GPU acceleration
+    gpu_backend: Literal["auto", "metal", "cpu"] = "auto"
     n_threads: int = 4
 
 

@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from speaches.config import KokoroCppConfig
     from speaches.executors.shared.handler_protocol import SpeechRequest, SpeechResponse
 
-KOKORO_CPP_BINARY = "kokoro-cpp"
+TTS_CPP_BINARY = "tts-cli"
 TASK_NAME_TAG = "text-to-speech"
 SAMPLE_RATE = 24000
 
@@ -41,12 +41,13 @@ logger = logging.getLogger(__name__)
 
 hf_model_filter = HfModelFilter(
     task=TASK_NAME_TAG,
-    tags={"kokoro.cpp"},
+    library_name="gguf",
+    model_name="Kokoro",
 )
 
 
 def is_kokoro_cpp_available() -> bool:
-    return shutil.which(KOKORO_CPP_BINARY) is not None
+    return shutil.which(TTS_CPP_BINARY) is not None
 
 
 class KokoroCppModelFileSet(BaseModel):
@@ -140,10 +141,8 @@ class KokoroCppModelManager(BaseModelManager[KokoroCppModelPath]):
                 model_path=str(model_path.model_files.model),
                 text=request.text,
                 voice=request.voice,
-                speed=request.speed,
-                voices_dir=str(model_path.model_files.voices_dir) if model_path.model_files.voices_dir else None,
                 n_threads=self.kokoro_cpp_config.n_threads,
-                gpu_backend=self.kokoro_cpp_config.gpu_backend,
+                use_gpu=self.kokoro_cpp_config.gpu_backend != "cpu",
             )
             yield Audio(audio_data, sample_rate=SAMPLE_RATE)
 
@@ -157,35 +156,29 @@ def _synthesize_via_subprocess(
     model_path: str,
     text: str,
     voice: str,
-    speed: float,
-    voices_dir: str | None,
     n_threads: int,
-    gpu_backend: str,
+    use_gpu: bool,
 ) -> np.typing.NDArray[np.float32]:
     with tempfile.NamedTemporaryFile(suffix=".wav", delete=True) as tmp_file:
         cmd = [
-            KOKORO_CPP_BINARY,
-            "-m",
+            TTS_CPP_BINARY,
+            "--model-path",
             model_path,
-            "-t",
+            "--prompt",
             text,
-            "-v",
+            "--voice",
             voice,
-            "--speed",
-            str(speed),
-            "-o",
+            "--save-path",
             tmp_file.name,
-            "--threads",
+            "--n-threads",
             str(n_threads),
         ]
-        if voices_dir:
-            cmd.extend(["--voices-dir", voices_dir])
-        if gpu_backend != "auto":
-            cmd.extend(["--gpu-backend", gpu_backend])
+        if use_gpu:
+            cmd.append("--use-metal")
 
         result = subprocess.run(cmd, check=False, capture_output=True, text=True, timeout=120)
         if result.returncode != 0:
-            msg = f"kokoro-cpp failed (exit {result.returncode}): {result.stderr}"
+            msg = f"tts-cli failed (exit {result.returncode}): {result.stderr}"
             raise RuntimeError(msg)
 
         audio_data, _sr = sf.read(tmp_file.name, dtype="float32")
