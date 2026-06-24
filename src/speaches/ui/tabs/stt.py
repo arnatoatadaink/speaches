@@ -27,7 +27,7 @@ def create_stt_tab(config: Config, api_key_input: gr.Textbox) -> None:
         recommended_models = {model for model in model_ids if model.startswith("Systran")}
         other_models = [model for model in model_ids if model not in recommended_models]
         model_ids = list(recommended_models) + other_models
-        return gr.Dropdown(choices=model_ids, label="Model")
+        return gr.Dropdown(choices=model_ids, value=model_ids[0] if model_ids else None, label="Model")
 
     async def audio_task(
         http_client: httpx.AsyncClient,
@@ -99,8 +99,13 @@ def create_stt_tab(config: Config, api_key_input: gr.Textbox) -> None:
     ) -> AsyncGenerator[str]:
         try:
             if not file_path:
-                msg = "No audio file provided in whisper_handler (stt.py). Please record or upload audio."
+                msg = "No audio file provided. Please record or upload audio."
                 raise APIProxyError(msg, suggestions=["Please record or upload an audio file."])
+            if not model:
+                msg = "No model selected. Please select a model from the dropdown."
+                raise APIProxyError(
+                    msg, suggestions=["Navigate away from this tab and back to refresh the model list."]
+                )
             http_client = http_client_from_gradio_req(request, config, api_key or None)
             endpoint = TRANSCRIPTION_ENDPOINT if task == "transcribe" else TRANSLATION_ENDPOINT
 

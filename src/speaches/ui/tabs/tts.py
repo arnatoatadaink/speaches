@@ -30,7 +30,7 @@ def create_tts_tab(config: Config, api_key_input: gr.Textbox) -> gr.Column:
         openai_client = openai_client_from_gradio_req(request, config, api_key or None)
         models = (await openai_client.models.list(extra_query={"task": "text-to-speech"})).data
         model_ids: list[str] = [model.id for model in models]
-        return gr.Dropdown(choices=model_ids, label="Model")
+        return gr.Dropdown(choices=model_ids, value=model_ids[0] if model_ids else None, label="Model")
 
     async def update_voices_dropdown(model_id: str | None, api_key: str, request: gr.Request) -> gr.Dropdown:
         if model_id is None:
