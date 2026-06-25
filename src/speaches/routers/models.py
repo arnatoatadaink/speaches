@@ -73,7 +73,7 @@ def list_local_audio_voices(
 
 
 class PreloadRequest(BaseModel):
-    model_id: str
+    model_id: ModelId
     kind: Literal["stt", "tts"]
 
 
@@ -97,7 +97,7 @@ def preload_model(executor_registry: ExecutorRegistryDependency, request: Preloa
 
 
 class UnloadRequest(BaseModel):
-    model_id: str
+    model_id: ModelId
 
 
 @router.post("/v1/models/unload", tags=["models"])
@@ -106,6 +106,8 @@ def unload_model(executor_registry: ExecutorRegistryDependency, request: UnloadR
         found = executor_registry.unload_model_by_id(request.model_id)
     except ValueError as e:
         raise HTTPException(status_code=409, detail=str(e)) from e
+    except KeyError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
     if not found:
         raise HTTPException(status_code=404, detail=f"Model '{request.model_id}' is not currently loaded")
     return JSONResponse(

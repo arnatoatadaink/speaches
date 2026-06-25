@@ -74,7 +74,15 @@ class SelfDisposingModel[T]:
         self.ref_count: int = 0
         self.rlock = threading.RLock()
         self.expire_timer: threading.Timer | None = None
+        self._expire_deadline: float | None = None
         self.model: T | None = None
+
+    @property
+    def expires_in(self) -> float | None:
+        deadline = self._expire_deadline
+        if deadline is None:
+            return None
+        return max(deadline - time.monotonic(), 0)
 
     def unload(self) -> None:
         with self.rlock:
@@ -84,6 +92,8 @@ class SelfDisposingModel[T]:
                 raise ValueError(f"Model {self.model_id} is still in use. {self.ref_count=}")
             if self.expire_timer:
                 self.expire_timer.cancel()
+                self.expire_timer = None
+                self._expire_deadline = None
             self.model = None
             gc.collect()
             logger.info(f"Model {self.model_id} unloaded")
@@ -93,6 +103,10 @@ class SelfDisposingModel[T]:
     def preload(self) -> None:
         with self.rlock:
             if self.model is not None:
+                if self.expire_timer:
+                    self.expire_timer.cancel()
+                    self.expire_timer = None
+                    self._expire_deadline = None
                 return
             self._load()
 
@@ -110,6 +124,8 @@ class SelfDisposingModel[T]:
             if self.expire_timer:
                 logger.debug(f"Model was set to expire in {self.expire_timer.interval}s, cancelling")
                 self.expire_timer.cancel()
+                self.expire_timer = None
+                self._expire_deadline = None
             logger.debug(f"Incremented ref count for {self.model_id}, {self.ref_count=}")
 
     def _decrement_ref(self) -> None:
@@ -119,6 +135,7 @@ class SelfDisposingModel[T]:
             if self.ref_count <= 0:
                 if self.ttl > 0:
                     logger.debug(f"Model {self.model_id} is idle, scheduling offload in {self.ttl}s")
+                    self._expire_deadline = time.monotonic() + self.ttl
                     self.expire_timer = threading.Timer(self.ttl, self.unload)
                     self.expire_timer.start()
                 elif self.ttl == 0:
@@ -159,7 +176,6 @@ class BaseModelManager[T](ABC):
             model = self.loaded_models.get(model_id)
             if model is None:
                 raise KeyError(f"Model {model_id} not found")
-            del self.loaded_models[model_id]
         model.unload()
 
     def load_model(self, model_id: str) -> SelfDisposingModel[T]:
@@ -177,5 +193,11 @@ class BaseModelManager[T](ABC):
 
     def preload_model(self, model_id: str) -> SelfDisposingModel[T]:
         sdm = self.load_model(model_id)
-        sdm.preload()
+        try:
+            sdm.preload()
+        except Exception:
+            with self._lock:
+                if self.loaded_models.get(model_id) is sdm and sdm.model is None:
+                    self.loaded_models.pop(model_id, None)
+            raise
         return sdm

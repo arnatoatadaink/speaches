@@ -230,28 +230,31 @@ class ExecutorRegistry:
 
     def list_loaded_models(self) -> list[dict[str, Any]]:
         result: list[dict[str, Any]] = []
-        kind_map: dict[str, Literal["stt", "tts", "vad", "embedding", "diarization"]] = {}
-        for executor in self._stt_executors:
-            for model_id in executor.model_manager.loaded_models:
-                kind_map[model_id] = "stt"
-        for executor in self._tts_executors:
-            for model_id in executor.model_manager.loaded_models:
-                kind_map[model_id] = "tts"
-        for model_id in self._vad_executor.model_manager.loaded_models:
-            kind_map[model_id] = "vad"
-        for model_id in self._wespeaker_speaker_embedding_executor.model_manager.loaded_models:
-            kind_map[model_id] = "embedding"
-        for model_id in self._pyannote_diarization_executor.model_manager.loaded_models:
-            kind_map[model_id] = "diarization"
-
-        for executor in self.all_executors():
-            for model_id, sdm in executor.model_manager.loaded_models.items():
-                result.append(
-                    {
-                        "model_id": model_id,
-                        "kind": kind_map.get(model_id, "unknown"),
-                        "ref_count": sdm.ref_count,
-                        "ttl": sdm.ttl,
-                    }
-                )
+        categorized: list[tuple[str, list[Executor[Any, Any]]]] = [
+            ("stt", self._stt_executors),
+            ("tts", self._tts_executors),
+            ("vad", [self._vad_executor]),
+            ("embedding", [self._wespeaker_speaker_embedding_executor]),
+            ("diarization", [self._pyannote_diarization_executor]),
+        ]
+        for kind, executors in categorized:
+            for executor in executors:
+                for model_id, sdm in list(executor.model_manager.loaded_models.items()):
+                    expires_in = sdm.expires_in
+                    if sdm.ref_count > 0:
+                        status = "in_use"
+                    elif expires_in is not None:
+                        status = "expiring"
+                    else:
+                        status = "preloaded"
+                    result.append(
+                        {
+                            "model_id": model_id,
+                            "kind": kind,
+                            "ref_count": sdm.ref_count,
+                            "status": status,
+                            "configured_ttl": sdm.ttl,
+                            "expires_in": expires_in,
+                        }
+                    )
         return result
