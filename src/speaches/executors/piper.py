@@ -80,7 +80,7 @@ class PiperModelRegistry(ModelRegistry):
             try:
                 # Must have basic metadata
                 if model.created_at is None or getattr(model, "card_data", None) is None:
-                    logger.info(
+                    logger.debug(
                         f"Skipping (missing created_at/card_data): {model}",
                     )
                     continue
@@ -90,7 +90,7 @@ class PiperModelRegistry(ModelRegistry):
                 repo_name = model.id.split("/")[-1]
                 parts = repo_name.split("-")
                 if len(parts) != 4:
-                    logger.info(f"Skipping (unexpected repo name shape): {model.id}")
+                    logger.debug(f"Skipping (unexpected repo name shape): {model.id}")
                     continue
 
                 _prefix, _language_and_region, name, quality = parts
@@ -98,13 +98,13 @@ class PiperModelRegistry(ModelRegistry):
                 # Quality must be known
                 sample_rate = PIPER_VOICE_QUALITY_SAMPLE_RATE_MAP.get(quality)  # pyright: ignore[reportArgumentType]
                 if sample_rate is None:
-                    logger.info(f"Skipping (unknown quality '{quality}'): {model.id}")
+                    logger.debug(f"Skipping (unknown quality '{quality}'): {model.id}")
                     continue
 
                 # Exactly one language required
                 languages = extract_language_list(model.card_data)
                 if not languages or len(languages) != 1:
-                    logger.info("Skipping (languages parsed=%s): %s", languages, model.id)
+                    logger.debug("Skipping (languages parsed=%s): %s", languages, model.id)
                     continue
 
                 yield PiperModel(
@@ -200,4 +200,4 @@ class PiperModelManager(BaseModelManager["PiperVoice"]):
             start = time.perf_counter()
             for audio_chunk in piper_tts.synthesize(request.text, SynthesisConfig(length_scale=1.0 / request.speed)):
                 yield Audio(audio_chunk.audio_float_array, sample_rate=piper_tts.config.sample_rate)
-        logger.info(f"Generated audio for {len(request.text)} characters in {time.perf_counter() - start}s")
+        logger.info(f"Generated audio for {len(request.text)} characters in {time.perf_counter() - start:.2f}s")

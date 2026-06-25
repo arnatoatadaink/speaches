@@ -240,7 +240,7 @@ class WhisperModelManager(BaseModelManager[WhisperModel]):
                 response_format=request.response_format,
             )
             logger.info(
-                f"Transcribed {request.audio.duration} seconds of audio in {time.perf_counter() - timelog_start} seconds"
+                f"Transcribed {request.audio.duration:.2f} seconds of audio in {time.perf_counter() - timelog_start:.2f} seconds"
             )
             return res
 

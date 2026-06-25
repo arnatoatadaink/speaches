@@ -145,7 +145,7 @@ class Config(BaseSettings):
     - /openapi.json (OpenAPI schema)
     - Web UI (Gradio interface)
     """
-    log_level: str = "debug"
+    log_level: str = "info"
     """
     Logging level. One of: 'debug', 'info', 'warning', 'error', 'critical'.
     """

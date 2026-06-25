@@ -30,7 +30,7 @@ def setup_logger(log_level: str) -> None:
                 "handlers": ["stdout"],
             },
             "httpx": {
-                "level": "INFO",
+                "level": "WARNING",
                 "handlers": ["stdout"],
             },
             "python_multipart": {
@@ -38,7 +38,7 @@ def setup_logger(log_level: str) -> None:
                 "handlers": ["stdout"],
             },
             "httpcore": {
-                "level": "INFO",
+                "level": "WARNING",
                 "handlers": ["stdout"],
             },
             "aiortc": {

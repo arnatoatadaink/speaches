@@ -40,7 +40,7 @@ class PubSub[T: BaseModel]:
                 yield event.model_copy()
         finally:
             self.subscribers.remove(subscriber)
-            logger.info("Subscriber removed")
+            logger.debug("Subscriber removed")
 
 
 class EventPubSub(PubSub[Event]):
@@ -56,7 +56,7 @@ class EventPubSub(PubSub[Event]):
                     yield event.model_copy()
         finally:
             self.subscribers.remove(subscriber)
-            logger.info(f"Subscriber for event type {event_type} removed")
+            logger.debug(f"Subscriber for event type {event_type} removed")
 
     def dump_to_file(self, file_path: Path) -> None:
         with file_path.open("w") as f:

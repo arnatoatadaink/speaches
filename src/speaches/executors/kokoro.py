@@ -233,4 +233,4 @@ class KokoroModelManager(BaseModelManager[Kokoro]):
             for audio_data, _ in sync_stream:
                 yield Audio(audio_data, sample_rate=SAMPLE_RATE)
 
-        logger.info(f"Generated audio for {len(request.text)} characters in {time.perf_counter() - start}s")
+        logger.info(f"Generated audio for {len(request.text)} characters in {time.perf_counter() - start:.2f}s")
