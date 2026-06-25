@@ -209,13 +209,49 @@ class ExecutorRegistry:
                 return executor.model_registry.download_model_files_if_not_exist(model_id, tqdm_class=tqdm_class)
         raise ValueError(f"Model '{model_id}' not found")
 
-    def preload_model_by_id(self, model_id: str, *, kind: Literal["stt", "tts"]) -> None:
+    def preload_model_by_id(self, model_id: str, *, kind: Literal["stt", "tts"]) -> bool:
         executors = self._stt_executors if kind == "stt" else self._tts_executors
         for executor in executors:
             if model_id in [model.id for model in executor.model_registry.list_local_models()]:
                 executor.model_manager.preload_model(model_id)
-                return
+                return True
         logger.warning(
             f"Model '{model_id}' not found locally for {kind} preload. "
             "Ensure the model is downloaded first (e.g., via prefetch_models)."
         )
+        return False
+
+    def unload_model_by_id(self, model_id: str) -> bool:
+        for executor in self.all_executors():
+            if model_id in executor.model_manager.loaded_models:
+                executor.model_manager.unload_model(model_id)
+                return True
+        return False
+
+    def list_loaded_models(self) -> list[dict[str, Any]]:
+        result: list[dict[str, Any]] = []
+        kind_map: dict[str, Literal["stt", "tts", "vad", "embedding", "diarization"]] = {}
+        for executor in self._stt_executors:
+            for model_id in executor.model_manager.loaded_models:
+                kind_map[model_id] = "stt"
+        for executor in self._tts_executors:
+            for model_id in executor.model_manager.loaded_models:
+                kind_map[model_id] = "tts"
+        for model_id in self._vad_executor.model_manager.loaded_models:
+            kind_map[model_id] = "vad"
+        for model_id in self._wespeaker_speaker_embedding_executor.model_manager.loaded_models:
+            kind_map[model_id] = "embedding"
+        for model_id in self._pyannote_diarization_executor.model_manager.loaded_models:
+            kind_map[model_id] = "diarization"
+
+        for executor in self.all_executors():
+            for model_id, sdm in executor.model_manager.loaded_models.items():
+                result.append(
+                    {
+                        "model_id": model_id,
+                        "kind": kind_map.get(model_id, "unknown"),
+                        "ref_count": sdm.ref_count,
+                        "ttl": sdm.ttl,
+                    }
+                )
+        return result

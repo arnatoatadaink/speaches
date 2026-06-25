@@ -1,4 +1,5 @@
 import logging
+from typing import Literal
 
 from fastapi import (
     APIRouter,
@@ -69,6 +70,56 @@ def list_local_audio_voices(
         models.extend(list(executor.model_registry.list_local_models()))
     voices = [voice for model in models for voice in model.voices]
     return JSONResponse(content={"voices": [voice.model_dump() for voice in voices], "object": "list"})
+
+
+class PreloadRequest(BaseModel):
+    model_id: str
+    kind: Literal["stt", "tts"]
+
+
+@router.post("/v1/models/preload", tags=["models"])
+def preload_model(executor_registry: ExecutorRegistryDependency, request: PreloadRequest) -> JSONResponse:
+    try:
+        found = executor_registry.preload_model_by_id(request.model_id, kind=request.kind)
+    except Exception as e:
+        logger.exception(f"Failed to preload model: {request.model_id}")
+        raise HTTPException(status_code=500, detail=f"Failed to preload model '{request.model_id}'") from e
+    if not found:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Model '{request.model_id}' not found locally for {request.kind} preload. "
+            "Ensure the model is downloaded first (e.g., via prefetch_models or POST /v1/models/{{model_id}}).",
+        )
+    return JSONResponse(
+        status_code=200,
+        content={"detail": f"Model '{request.model_id}' preloaded as {request.kind}"},
+    )
+
+
+class UnloadRequest(BaseModel):
+    model_id: str
+
+
+@router.post("/v1/models/unload", tags=["models"])
+def unload_model(executor_registry: ExecutorRegistryDependency, request: UnloadRequest) -> JSONResponse:
+    try:
+        found = executor_registry.unload_model_by_id(request.model_id)
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    if not found:
+        raise HTTPException(status_code=404, detail=f"Model '{request.model_id}' is not currently loaded")
+    return JSONResponse(
+        status_code=200,
+        content={"detail": f"Model '{request.model_id}' unloaded"},
+    )
+
+
+@router.get("/v1/models/loaded", tags=["models"])
+def list_loaded_models(executor_registry: ExecutorRegistryDependency) -> JSONResponse:
+    return JSONResponse(
+        status_code=200,
+        content={"models": executor_registry.list_loaded_models()},
+    )
 
 
 # TODO: this is very naive implementation. It should be improved
