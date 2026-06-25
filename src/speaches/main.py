@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 import logging
 import os
 import time
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 import uuid
 
 from fastapi import (
@@ -91,30 +91,39 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     logger = logging.getLogger(__name__)
     config_manager = app.state.config_manager
     config = config_manager.base_config
+    executor_registry = config_manager.executor_registry
 
-    preload_targets = [
-        ("STT", config.stt_model_preload),
-        ("TTS", config.tts_model_preload),
-    ]
-    models_to_preload = [(kind, mid) for kind, mid in preload_targets if mid is not None]
-
-    if models_to_preload:
-        logger.info(f"Preloading {len(models_to_preload)} model(s) on startup")
-        executor_registry = config_manager.executor_registry
+    if config.prefetch_models:
+        logger.info(f"Prefetching {len(config.prefetch_models)} model(s) from network")
         tracker = get_download_tracker()
-
-        for kind, model_id in models_to_preload:
-            logger.info(f"Preloading {kind} model: {model_id}")
+        for model_id in config.prefetch_models:
+            logger.info(f"Prefetching model: {model_id}")
             start = time.perf_counter()
             tqdm_class = tracker.start_download(model_id)
             try:
-                executor_registry.preload_model_by_id(model_id, tqdm_class=tqdm_class)
+                executor_registry.download_model_by_id(model_id, tqdm_class=tqdm_class)
                 tracker.complete_download(model_id)
                 elapsed = time.perf_counter() - start
-                logger.info(f"Successfully preloaded {kind} model: {model_id} ({elapsed:.1f}s)")
+                logger.info(f"Prefetch complete: {model_id} ({elapsed:.1f}s)")
             except Exception:
-                tracker.fail_download(model_id, "preload failed")
-                logger.exception(f"Failed to preload {kind} model: {model_id}")
+                tracker.fail_download(model_id, "prefetch failed")
+                logger.exception(f"Failed to prefetch model: {model_id}")
+
+    preload_targets: list[tuple[Literal["stt", "tts"], str]] = []
+    if config.stt_model_preload:
+        preload_targets.append(("stt", config.stt_model_preload))
+    if config.tts_model_preload:
+        preload_targets.append(("tts", config.tts_model_preload))
+
+    for kind, model_id in preload_targets:
+        logger.info(f"Preloading {kind.upper()} model into memory: {model_id}")
+        start = time.perf_counter()
+        try:
+            executor_registry.preload_model_by_id(model_id, kind=kind)
+            elapsed = time.perf_counter() - start
+            logger.info(f"Preloaded {kind.upper()} model: {model_id} ({elapsed:.1f}s)")
+        except Exception:
+            logger.exception(f"Failed to preload {kind.upper()} model: {model_id}")
 
     yield
 

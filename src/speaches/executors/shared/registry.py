@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from speaches.executors.kokoro import KokoroModelManager, KokoroModelRegistry, kokoro_model_registry
 from speaches.executors.kokoro_cpp import (
@@ -209,10 +209,13 @@ class ExecutorRegistry:
                 return executor.model_registry.download_model_files_if_not_exist(model_id, tqdm_class=tqdm_class)
         raise ValueError(f"Model '{model_id}' not found")
 
-    def preload_model_by_id(self, model_id: str, *, tqdm_class: type[Any] | None = None) -> None:
-        for executor in self.all_executors():
-            if model_id in [model.id for model in executor.model_registry.list_remote_models()]:
-                executor.model_registry.download_model_files_if_not_exist(model_id, tqdm_class=tqdm_class)
+    def preload_model_by_id(self, model_id: str, *, kind: Literal["stt", "tts"]) -> None:
+        executors = self._stt_executors if kind == "stt" else self._tts_executors
+        for executor in executors:
+            if model_id in [model.id for model in executor.model_registry.list_local_models()]:
                 executor.model_manager.preload_model(model_id)
                 return
-        raise ValueError(f"Model '{model_id}' not found")
+        logger.warning(
+            f"Model '{model_id}' not found locally for {kind} preload. "
+            "Ensure the model is downloaded first (e.g., via prefetch_models)."
+        )

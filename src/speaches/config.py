@@ -209,15 +209,26 @@ class Config(BaseSettings):
     Shadows OTEL_SERVICE_NAME environment variable.
     """
 
+    prefetch_models: list[str] = []
+    """
+    List of model IDs to download from HuggingFace Hub during application startup.
+    Network access is required. Models already present locally are skipped.
+    Example: '["Systran/faster-whisper-large-v3", "hexgrad/Kokoro-82M"]'
+    """
+
     stt_model_preload: str | None = None
     """
-    STT model ID to download and load into memory during application startup.
+    STT model ID to load into memory during application startup.
+    The model must already be present locally (e.g., via prefetch_models).
+    No network access is performed. If the model is not found locally, a warning is logged and startup continues.
     Example: "Systran/faster-whisper-large-v3"
     """
 
     tts_model_preload: str | None = None
     """
-    TTS model ID to download and load into memory during application startup.
+    TTS model ID to load into memory during application startup.
+    The model must already be present locally (e.g., via prefetch_models).
+    No network access is performed. If the model is not found locally, a warning is logged and startup continues.
     Example: "hexgrad/Kokoro-82M"
     """
 

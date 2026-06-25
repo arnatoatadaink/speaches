@@ -131,8 +131,9 @@ API リクエストの `model` パラメータ → `find_executor_for_model_or_r
 | `LOOPBACK_HOST_URL` | `loopback_host_url` | `str \| None` | `None` | Gradio が API サーバーに接続する際の URL |
 | `CHAT_COMPLETION_BASE_URL` | `chat_completion_base_url` | `str` | `"http://localhost:11434/v1"` | Chat Completion プロキシ先 URL |
 | `CHAT_COMPLETION_API_KEY` | `chat_completion_api_key` | `SecretStr` | `"cant-be-empty"` | Chat Completion プロキシ先 API キー |
-| `STT_MODEL_PRELOAD` | `stt_model_preload` | `str \| None` | `None` | 起動時にダウンロード+メモリロードする STT モデル ID |
-| `TTS_MODEL_PRELOAD` | `tts_model_preload` | `str \| None` | `None` | 起動時にダウンロード+メモリロードする TTS モデル ID |
+| `PREFETCH_MODELS` | `prefetch_models` | `list[str]` | `[]` | 起動時に HF Hub からダウンロードするモデル ID リスト (ネットワーク必要) |
+| `STT_MODEL_PRELOAD` | `stt_model_preload` | `str \| None` | `None` | 起動時にローカルからメモリロードする STT モデル ID (ネットワーク不要) |
+| `TTS_MODEL_PRELOAD` | `tts_model_preload` | `str \| None` | `None` | 起動時にローカルからメモリロードする TTS モデル ID (ネットワーク不要) |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `otel_exporter_otlp_endpoint` | `str \| None` | `None` | OpenTelemetry OTLP エクスポーター エンドポイント |
 | `OTEL_SERVICE_NAME` | `otel_service_name` | `str` | `"speaches"` | OpenTelemetry サービス名 |
 
@@ -245,14 +246,39 @@ PyTorch系        ✗          ✗            ✗            ─ (自動判定�
 
 **注意**: wespeaker と pyannote の TTL はハードコードされており、環境変数で変更できない。
 
-## 8. モデルプリロードの挙動
+## 8. モデルの事前取得 (Prefetch) とプリロード (Preload)
+
+起動時のモデル準備は **prefetch** と **preload** の2段階に分離されている。
+
+### 8.1 Prefetch (ネットワークからのダウンロード)
+
+`PREFETCH_MODELS` 環境変数で指定されたモデルは起動時に HuggingFace Hub から
+ダウンロードされる。ローカルに既に存在するモデルはスキップされる。
+ネットワークアクセスが発生するため、初回セットアップ時に使用する。
+
+```bash
+PREFETCH_MODELS='["Systran/faster-whisper-large-v3", "hexgrad/Kokoro-82M"]'
+```
+
+### 8.2 Preload (ローカルからメモリロード)
 
 `STT_MODEL_PRELOAD` / `TTS_MODEL_PRELOAD` 環境変数で指定されたモデルは
-**起動時にファイルダウンロード + メモリロード** まで行われる。
+起動時に **ローカルファイルからメモリにロード** される。
+ネットワークアクセスは一切行わない。モデルがローカルに存在しない場合は
+警告ログを出力してスキップする。
+
 ref_count を操作しないため、TTL=0 でも即アンロードされない。
 最初のリクエスト完了後は通常の TTL ベースのライフサイクル管理に従う。
 
-```python
-# main.py lifespan
-executor_registry.preload_model_by_id(model_id)  # DL + メモリロード
+Executor の走査は STT/TTS 種別で限定される (全 executor を走査しない)。
+
+### 8.3 lifespan() の処理順序
+
 ```
+1. prefetch_models  → HF Hub からダウンロード (初回のみ実質動作)
+2. stt_model_preload → ローカルからメモリロード (STT executor のみ走査)
+3. tts_model_preload → ローカルからメモリロード (TTS executor のみ走査)
+```
+
+prefetch → preload の順序により、初回起動でも prefetch でダウンロード完了後に
+preload でメモリロードされる。
