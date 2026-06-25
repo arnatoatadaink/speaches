@@ -1,3 +1,7 @@
+!!! tip "Fork note"
+
+    This fork uses port **8004** by default. Replace `localhost:8000` / `speaches:8000` with the appropriate host and port in the examples below.
+
 !!! note
 
     Before proceeding, you should be familiar with the [OpenAI Realtime API](https://platform.openai.com/docs/guides/realtime) and the relevant [OpenAI API reference](https://platform.openai.com/docs/api-reference/realtime-client-events)

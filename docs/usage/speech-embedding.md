@@ -2,6 +2,10 @@
 
 Speech embedding extraction allows you to extract high-dimensional vector representations of speech audio. These embeddings can be used for speaker verification, speaker identification, and voice similarity comparison tasks.
 
+!!! tip "Fork note"
+
+    This fork uses port **8004** by default. Replace `localhost:8000` with `localhost:8004` in the examples below.
+
 !!! note
 
     This feature uses ONNX models from the PyAnnote ecosystem for speaker embedding extraction. The embeddings are 512-dimensional vectors that capture speaker-specific characteristics.

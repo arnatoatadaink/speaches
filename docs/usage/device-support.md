@@ -31,7 +31,7 @@ whisper.cpp expands the GPU backend coverage to include Vulkan and native ROCm/H
 
 C++ engines are **optional** and registered only when their runtime is available:
 - **whisper.cpp**: requires `pywhispercpp` Python package (`pip install pywhispercpp`)
-- **kokoro.cpp**: requires `kokoro-cpp` binary in PATH
+- **kokoro.cpp**: requires `tts-cli` binary ([TTS.cpp](https://github.com/mmwillet/TTS.cpp)) in PATH
 
 ## Configuration Reference
 
@@ -91,7 +91,7 @@ Models are identified by HuggingFace model card tags (`whisper.cpp` tag + `autom
 
 ### kokoro.cpp
 
-Requires `kokoro-cpp` binary in PATH. If not found, the kokoro_cpp executor is not registered.
+Requires `tts-cli` binary ([TTS.cpp](https://github.com/mmwillet/TTS.cpp)) in PATH. If not found, the kokoro_cpp executor is not registered.
 
 ```bash
 # GPU backend: "auto", "metal", or "cpu"

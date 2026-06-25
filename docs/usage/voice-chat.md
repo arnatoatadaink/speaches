@@ -4,22 +4,27 @@
 
 ## Prerequisites
 
-Start `speaches` with the following environmental variables:
+Start `speaches` with the following environmental variables to configure the LLM backend:
 
-- `CHAT_COMPLETION_BASE_URL` to the base URL of an OpenAI API compatible endpoint | [Config](../configuration.md#speaches.config.Config.chat_completion_base_url)
-- `CHAT_COMPLETION_API_KEY` if the API you are using requires authentication | [Config](../configuration.md#speaches.config.Config.chat_completion_api_key)
+- `LANG_BACKEND__API__BASE_URL` — the base URL of an OpenAI API compatible endpoint
+- `LANG_BACKEND__API__API_KEY` — the API key, if the endpoint requires authentication
+- `LANG_BACKEND__API__MODEL_ID` — (optional) the model ID to use for chat completions
+
+!!! warning "Deprecated"
+
+    The old `CHAT_COMPLETION_BASE_URL` / `CHAT_COMPLETION_API_KEY` environment variables still work but are deprecated. Use the `LANG_BACKEND__API__*` variables instead.
 
 Ollama example:
 
 ```bash
-export CHAT_COMPLETION_BASE_URL=http://localhost:11434/v1
+export LANG_BACKEND__API__BASE_URL=http://localhost:11434/v1
 ```
 
 OpenAI example:
 
 ```bash
-export CHAT_COMPLETION_BASE_URL=https://api.openai.com/v1
-export CHAT_COMPLETION_API_KEY=sk-xxx
+export LANG_BACKEND__API__BASE_URL=https://api.openai.com/v1
+export LANG_BACKEND__API__API_KEY=sk-xxx
 ```
 
 Download a TTS model and a STT model. See [Text-to-Speech](./text-to-speech.md) and [Speech-to-Text](./speech-to-text.md) for more details.

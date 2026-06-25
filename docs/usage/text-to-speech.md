@@ -2,6 +2,10 @@
 
     Before proceeding, you should be familiar with the [OpenAI Text-to-Speech](https://platform.openai.com/docs/guides/text-to-speech) and the relevant [OpenAI API reference](https://platform.openai.com/docs/api-reference/audio/createSpeech)
 
+!!! tip "Fork note"
+
+    This fork uses port **8004** by default. Replace `localhost:8000` with `localhost:8004` in the examples below.
+
 ## Download a TTS model
 
 ```bash
@@ -122,6 +126,14 @@ EOF
 === "Other"
 
     See [OpenAI libraries](https://platform.openai.com/docs/libraries)
+
+## C++ Engine: kokoro.cpp (Experimental)
+
+This fork includes experimental support for [TTS.cpp](https://github.com/mmwillet/TTS.cpp) (`tts-cli` binary) as a kokoro.cpp executor. This is a subprocess-based integration and has **not been verified with the actual binary** — CLI flags and output format are based on assumptions.
+
+When the `tts-cli` binary is found in PATH, the kokoro_cpp executor is automatically registered. Currently only Metal (macOS) GPU acceleration is supported; CUDA/Vulkan support depends on upstream TTS.cpp development.
+
+See [Device Support](./device-support.md#kokorocpp) for configuration details.
 
 ## Limitations
 

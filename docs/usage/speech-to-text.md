@@ -9,6 +9,10 @@ TODO: add a note about vad
 
     Before proceeding, you should be familiar with the [OpenAI Speech-to-Text](https://platform.openai.com/docs/guides/speech-to-text) and the relevant [OpenAI API reference](https://platform.openai.com/docs/api-reference/audio/createTranscription)
 
+!!! tip "Fork note"
+
+    This fork uses port **8004** by default. Replace `localhost:8000` with `localhost:8004` in the examples below.
+
 ## Download a STT model
 
 ```bash
@@ -83,3 +87,31 @@ curl -s "$SPEACHES_BASE_URL/v1/audio/transcriptions" -F "file=@audio.wav" -F "mo
 === "Other"
 
     See [OpenAI libraries](https://platform.openai.com/docs/libraries).
+
+## C++ Engine: whisper.cpp
+
+This fork also supports [whisper.cpp](https://github.com/ggerganov/whisper.cpp) via `pywhispercpp` for STT inference. whisper.cpp models use GGUF format and can leverage Vulkan and native ROCm/HIP GPU backends not available through the Python engines.
+
+### Prerequisites
+
+Install the `pywhispercpp` package:
+
+```bash
+pip install pywhispercpp
+```
+
+When `pywhispercpp` is installed, the whisper_cpp executor is automatically registered at startup. If not installed, it is silently skipped.
+
+### Configuration
+
+```bash
+# GPU backend: "auto", "cuda", "vulkan", "rocm", or "cpu"
+WHISPER_CPP__GPU_BACKEND=auto
+
+# CPU thread count
+WHISPER_CPP__N_THREADS=4
+```
+
+whisper.cpp models are discovered from HuggingFace by the `whisper.cpp` model card tag. Use the same download and transcription API endpoints — the model ID determines which engine handles the request.
+
+See [Device Support](./device-support.md#whispercpp) for full configuration details.
