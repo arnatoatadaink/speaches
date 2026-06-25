@@ -90,6 +90,12 @@ class SelfDisposingModel[T]:
             if self.model_unloaded_callback is not None:
                 self.model_unloaded_callback(self.model_id)
 
+    def preload(self) -> None:
+        with self.rlock:
+            if self.model is not None:
+                return
+            self._load()
+
     def _load(self) -> None:
         with self.rlock:
             assert self.model is None
@@ -168,3 +174,8 @@ class BaseModelManager[T](ABC):
                 model_unloaded_callback=self._handle_model_unloaded,
             )
             return self.loaded_models[model_id]
+
+    def preload_model(self, model_id: str) -> SelfDisposingModel[T]:
+        sdm = self.load_model(model_id)
+        sdm.preload()
+        return sdm

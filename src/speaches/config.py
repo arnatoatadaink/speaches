@@ -209,12 +209,16 @@ class Config(BaseSettings):
     Shadows OTEL_SERVICE_NAME environment variable.
     """
 
-    preload_models: list[str] = []
+    stt_model_preload: str | None = None
     """
-    List of model IDs to download during application startup.
-    Models will be downloaded sequentially if they do not already exist locally.
-    If a model fails to download, the error is logged and remaining models continue downloading.
-    Example: ["Systran/faster-whisper-tiny", "rhasspy/piper-voices"]
+    STT model ID to download and load into memory during application startup.
+    Example: "Systran/faster-whisper-large-v3"
+    """
+
+    tts_model_preload: str | None = None
+    """
+    TTS model ID to download and load into memory during application startup.
+    Example: "hexgrad/Kokoro-82M"
     """
 
 

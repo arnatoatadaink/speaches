@@ -131,7 +131,8 @@ API リクエストの `model` パラメータ → `find_executor_for_model_or_r
 | `LOOPBACK_HOST_URL` | `loopback_host_url` | `str \| None` | `None` | Gradio が API サーバーに接続する際の URL |
 | `CHAT_COMPLETION_BASE_URL` | `chat_completion_base_url` | `str` | `"http://localhost:11434/v1"` | Chat Completion プロキシ先 URL |
 | `CHAT_COMPLETION_API_KEY` | `chat_completion_api_key` | `SecretStr` | `"cant-be-empty"` | Chat Completion プロキシ先 API キー |
-| `PRELOAD_MODELS` | `preload_models` | `list[str]` | `[]` | 起動時にダウンロードするモデル ID リスト (メモリロードではなくファイルDLのみ) |
+| `STT_MODEL_PRELOAD` | `stt_model_preload` | `str \| None` | `None` | 起動時にダウンロード+メモリロードする STT モデル ID |
+| `TTS_MODEL_PRELOAD` | `tts_model_preload` | `str \| None` | `None` | 起動時にダウンロード+メモリロードする TTS モデル ID |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `otel_exporter_otlp_endpoint` | `str \| None` | `None` | OpenTelemetry OTLP エクスポーター エンドポイント |
 | `OTEL_SERVICE_NAME` | `otel_service_name` | `str` | `"speaches"` | OpenTelemetry サービス名 |
 
@@ -244,13 +245,14 @@ PyTorch系        ✗          ✗            ✗            ─ (自動判定�
 
 **注意**: wespeaker と pyannote の TTL はハードコードされており、環境変数で変更できない。
 
-## 8. preload_models の挙動
+## 8. モデルプリロードの挙動
 
-`PRELOAD_MODELS` 環境変数で指定されたモデルは **起動時にファイルダウンロード** されるが、
-**メモリへのロードは行われない**。メモリロードは最初の API リクエスト時に遅延実行される。
+`STT_MODEL_PRELOAD` / `TTS_MODEL_PRELOAD` 環境変数で指定されたモデルは
+**起動時にファイルダウンロード + メモリロード** まで行われる。
+ref_count を操作しないため、TTL=0 でも即アンロードされない。
+最初のリクエスト完了後は通常の TTL ベースのライフサイクル管理に従う。
 
 ```python
 # main.py lifespan
-for model_id in config.preload_models:
-    executor_registry.download_model_by_id(model_id)  # DL のみ
+executor_registry.preload_model_by_id(model_id)  # DL + メモリロード
 ```

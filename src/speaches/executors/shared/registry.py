@@ -208,3 +208,11 @@ class ExecutorRegistry:
             if model_id in [model.id for model in executor.model_registry.list_remote_models()]:
                 return executor.model_registry.download_model_files_if_not_exist(model_id, tqdm_class=tqdm_class)
         raise ValueError(f"Model '{model_id}' not found")
+
+    def preload_model_by_id(self, model_id: str, *, tqdm_class: type[Any] | None = None) -> None:
+        for executor in self.all_executors():
+            if model_id in [model.id for model in executor.model_registry.list_remote_models()]:
+                executor.model_registry.download_model_files_if_not_exist(model_id, tqdm_class=tqdm_class)
+                executor.model_manager.preload_model(model_id)
+                return
+        raise ValueError(f"Model '{model_id}' not found")

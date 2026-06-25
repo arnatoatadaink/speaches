@@ -92,23 +92,29 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     config_manager = app.state.config_manager
     config = config_manager.base_config
 
-    if config.preload_models:
-        logger.info(f"Preloading {len(config.preload_models)} models on startup")
+    preload_targets = [
+        ("STT", config.stt_model_preload),
+        ("TTS", config.tts_model_preload),
+    ]
+    models_to_preload = [(kind, mid) for kind, mid in preload_targets if mid is not None]
+
+    if models_to_preload:
+        logger.info(f"Preloading {len(models_to_preload)} model(s) on startup")
         executor_registry = config_manager.executor_registry
         tracker = get_download_tracker()
 
-        for model_id in config.preload_models:
-            logger.info(f"Downloading model: {model_id}")
+        for kind, model_id in models_to_preload:
+            logger.info(f"Preloading {kind} model: {model_id}")
             start = time.perf_counter()
             tqdm_class = tracker.start_download(model_id)
             try:
-                executor_registry.download_model_by_id(model_id, tqdm_class=tqdm_class)
+                executor_registry.preload_model_by_id(model_id, tqdm_class=tqdm_class)
                 tracker.complete_download(model_id)
                 elapsed = time.perf_counter() - start
-                logger.info(f"Successfully downloaded model: {model_id} ({elapsed:.1f}s)")
+                logger.info(f"Successfully preloaded {kind} model: {model_id} ({elapsed:.1f}s)")
             except Exception:
                 tracker.fail_download(model_id, "preload failed")
-                logger.exception(f"Failed to download model: {model_id}")
+                logger.exception(f"Failed to preload {kind} model: {model_id}")
 
     yield
 
