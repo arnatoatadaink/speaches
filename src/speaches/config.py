@@ -92,6 +92,11 @@ class QwenAsrConfig(BaseModel):
     inference_device: Device = "cpu"
 
 
+class VoiceVoxConfig(BaseModel):
+    url: str = "http://localhost:50021"
+    speaker_id: int = 1
+
+
 class OrtOptions(BaseModel):
     exclude_providers: list[str] = ["TensorrtExecutionProvider"]
     """
@@ -172,6 +177,7 @@ class Config(BaseSettings):
     whisper_cpp: WhisperCppConfig = WhisperCppConfig()
     kokoro_cpp: KokoroCppConfig = KokoroCppConfig()
     qwen_asr: QwenAsrConfig = QwenAsrConfig()
+    voicevox: VoiceVoxConfig = VoiceVoxConfig()
 
     # TODO: remove the underscore prefix from the field name
     _unstable_vad_filter: bool = True

@@ -20,6 +20,7 @@ from speaches.api_types import (
 from speaches.audio import Audio, stream_audio_as_formatted_bytes
 from speaches.dependencies import ConfigDependency, ConfigManagerDependency, ExecutorRegistryDependency
 from speaches.executors.shared.handler_protocol import SpeechRequest
+from speaches.hf_utils import get_model_repo_path
 from speaches.model_aliases import ModelId
 from speaches.routers.utils import find_executor_for_model_or_raise, get_model_card_data_or_raise
 from speaches.text_utils import format_as_sse, strip_emojis, strip_markdown_emphasis
@@ -118,8 +119,22 @@ def _synthesize_locally(
     executor_registry: ExecutorRegistryDependency,
     body: CreateSpeechRequestBody,
 ) -> StreamingResponse:
-    model_card_data = get_model_card_data_or_raise(body.model)
-    executor = find_executor_for_model_or_raise(body.model, model_card_data, executor_registry.text_to_speech)
+    model_repo_path = get_model_repo_path(body.model)
+    if model_repo_path is not None:
+        model_card_data = get_model_card_data_or_raise(body.model)
+        executor = find_executor_for_model_or_raise(body.model, model_card_data, executor_registry.text_to_speech)
+    else:
+        # Non-HF model: find by model ID directly in executor registries
+        executor = None
+        for exe in executor_registry.text_to_speech:
+            if any(m.id == body.model for m in exe.model_registry.list_local_models()):
+                executor = exe
+                break
+        if executor is None:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Model '{body.model}' is not installed locally. You can download the model using `POST /v1/models`",
+            )
 
     speech_request = SpeechRequest(
         model=body.model,

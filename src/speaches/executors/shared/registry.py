@@ -29,6 +29,7 @@ from speaches.executors.qwen_asr import (
 )
 from speaches.executors.shared.executor import Executor
 from speaches.executors.silero_vad_v5 import SileroVADModelManager, SileroVADModelRegistry, silero_vad_model_registry
+from speaches.executors.voicevox import VoiceVoxModelManager, VoiceVoxModelRegistry, voicevox_model_registry
 from speaches.executors.wespeaker_speaker_embedding import (
     WespeakerSpeakerEmbeddingModelManager,
     WespeakerSpeakerEmbeddingModelRegistry,
@@ -132,6 +133,18 @@ class ExecutorRegistry:
             )
         else:
             logger.debug("kokoro.cpp binary is not available, skipping kokoro_cpp executor")
+        executors.append(
+            Executor[VoiceVoxModelManager, VoiceVoxModelRegistry](
+                name="voicevox",
+                model_manager=VoiceVoxModelManager(
+                    config.tts_model_ttl,
+                    url=config.voicevox.url,
+                    default_speaker_id=config.voicevox.speaker_id,
+                ),
+                model_registry=voicevox_model_registry,
+                task="text-to-speech",
+            ),
+        )
         return executors
 
     @staticmethod
