@@ -1,6 +1,7 @@
 from collections.abc import Generator
 import logging
 from pathlib import Path
+import re
 import time
 from typing import Any, Literal
 
@@ -34,6 +35,13 @@ SAMPLE_RATE = 24000  # the default sample rate for Kokoro
 LIBRARY_NAME = "onnx"
 TASK_NAME_TAG = "text-to-speech"
 TAGS = {"speaches", "kokoro"}
+
+# Matches any CJK unified ideograph, hiragana, or katakana codepoint.
+# kokoro-onnx's tokenizer only supports en-us/en-gb via espeak-ng; Japanese voices
+# require the misaki phonemizer (pyopenjtalk/MeCab), which is not installed.
+# Until EXEC-6 (VoiceVox) or a misaki integration is in place, Japanese text will
+# produce corrupted audio without an explicit guard here.
+_JA_PATTERN = re.compile(r"[぀-ヿ一-鿿]")
 
 
 class KokoroModelFiles(BaseModel):
@@ -220,6 +228,13 @@ class KokoroModelManager(BaseModelManager[Kokoro]):
                 raise ValueError(msg)
 
         voice_language = next(v.language for v in VOICES if v.name == request.voice)
+        if voice_language == "ja" and _JA_PATTERN.search(request.text):
+            msg = (
+                "Japanese text synthesis is not supported by kokoro-onnx: its tokenizer uses "
+                "espeak-ng (en-us/en-gb only) and produces phonemes incompatible with the "
+                "Japanese Kokoro model. Use VoiceVox (EXEC-6) or a misaki-based integration."
+            )
+            raise ValueError(msg)
         with self.load_model(request.model) as tts:
             start = time.perf_counter()
             async_stream = tts.create_stream(
