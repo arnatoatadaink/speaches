@@ -21,6 +21,12 @@ from speaches.executors.pyannote_diarization import (
     PyannoteDiarizationModelRegistry,
     pyannote_diarization_model_registry,
 )
+from speaches.executors.qwen_asr import (
+    QwenAsrModelManager,
+    QwenAsrModelRegistry,
+    is_qwen_asr_available,
+    qwen_asr_model_registry,
+)
 from speaches.executors.shared.executor import Executor
 from speaches.executors.silero_vad_v5 import SileroVADModelManager, SileroVADModelRegistry, silero_vad_model_registry
 from speaches.executors.wespeaker_speaker_embedding import (
@@ -84,6 +90,18 @@ class ExecutorRegistry:
             )
         else:
             logger.debug("whisper.cpp (pywhispercpp) is not available, skipping whisper_cpp executor")
+        if is_qwen_asr_available():
+            logger.info("qwen-asr is available, registering qwen_asr executor")
+            executors.append(
+                Executor[QwenAsrModelManager, QwenAsrModelRegistry](
+                    name="qwen_asr",
+                    model_manager=QwenAsrModelManager(config.stt_model_ttl, config.qwen_asr),
+                    model_registry=qwen_asr_model_registry,
+                    task="automatic-speech-recognition",
+                ),
+            )
+        else:
+            logger.debug("qwen-asr is not available, skipping qwen_asr executor")
         return executors
 
     @staticmethod

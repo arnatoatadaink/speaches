@@ -46,6 +46,9 @@ dependencies = [
 
 [project.optional-dependencies]
 whisper-cpp = ["pywhispercpp>=1.5.0"]
+qwen-asr = [
+    "qwen-asr>=0.0.6",
+]
 
 [dependency-groups]
 dev = [

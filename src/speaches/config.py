@@ -88,6 +88,10 @@ class KokoroCppConfig(BaseModel):
     n_threads: int = 4
 
 
+class QwenAsrConfig(BaseModel):
+    inference_device: Device = "cpu"
+
+
 class OrtOptions(BaseModel):
     exclude_providers: list[str] = ["TensorrtExecutionProvider"]
     """
@@ -167,6 +171,7 @@ class Config(BaseSettings):
     whisper: WhisperConfig = WhisperConfig()
     whisper_cpp: WhisperCppConfig = WhisperCppConfig()
     kokoro_cpp: KokoroCppConfig = KokoroCppConfig()
+    qwen_asr: QwenAsrConfig = QwenAsrConfig()
 
     # TODO: remove the underscore prefix from the field name
     _unstable_vad_filter: bool = True
